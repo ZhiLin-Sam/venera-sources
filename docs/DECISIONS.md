@@ -408,7 +408,7 @@ L1 里有 **2 组"同版本 + 内容不同"**。我原来的规则"版本相同 
 - **移走过期交接**：工作区原有一份未跟踪的 `HANDOVER.md`（2026-10-07，仍写私有仓、56 条、51 项测试等已过时信息），从未入库；已移出仓库并备份到本次会话目录。
 - **生成器小修**：`harness/build-readme.js` 同步远端 README 的三段独立代码块格式并加全文一致性断言，避免再次生成时覆盖远端排版；`tests/source-repo.test.js` 用全文比对接管原先只比对表格的缺口。
 - **备份与可回滚**：47 个被移出工作树的文件（共 2,827,470 字节：18 镜像、21 夹具、2 文档、4 harness、旧清单、交接）均先移入 `tmp/20261215-205302-ba1006c7/removed-backup/` 并写明相对路径、字节数、SHA-256（`MANIFEST.json`），未重写 git 历史。
-- **规模变化**：刷新并清洗前 143 个跟踪文件 / 5,650,195 字节；清洗后 **120 个文件 / 3,345,350 字节**（不含 `.git`、`node_modules`），文件数 −23，工作树体积约 −40.8%。
+- **规模变化**：刷新并清洗前 143 个跟踪文件 / 5,650,195 字节；清洗后 **120 个文件 / 约 3.35 MB**（不含 `.git`、`node_modules`），文件数 −23，工作树体积约 −40.7%。
 
 ### 校验（本轮实测）
 
@@ -417,4 +417,3 @@ L1 里有 **2 组"同版本 + 内容不同"**。我原来的规则"版本相同 
 - `node harness/validate-sources.js sources/mirror/venera-configs` → 22 个，加载失败 0 / 阻断 0 / 告警 1（既有的 `hitomi.js` ES2023 `toReversed()`）。
 - `node harness/validate-sources.js sources/mirror/venera_comic_source` → 57 个，加载失败 0 / 阻断 0 / 告警 4：`comicfury`、`favcomic`、`manhuawu`、`sixmh` 被静态扫描误报"全局 `document`"，实际只是脚本自己的 `async document(route, parse)` 方法及 `this.document(...)` 调用，不是宿主全局访问；均非阻断项，未修改上游原文。
 - 两个生成器重跑结果稳定；自有源 `sources/ehentai.js` 未改动，与基线/上游 `ehentai.js` 1.2.0 行尾规范化后字节一致。在线 CDN 刷新与复核记录见 `docs/endpoint-measurement.md`。
-

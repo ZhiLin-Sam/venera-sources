@@ -60,6 +60,15 @@
    文件各 purge 一次。
    → **判据**：要确认"新内容真的发出去了"，用 `@<commit-sha>` 或 `@v1.0.0` 这类**不可变引用**；
    `@main` 适合日常订阅（接受延迟），要立即生效就在推送后按上面的 SOP purge。
+   **2026-12-15 复测（刷新并入清洗：清单 60→80、镜像只留入选的 79 个）**：
+   `raw.githubusercontent.com` 与不可变引用 `cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@a866e42/index.json`
+   推送后立即返回新 80 条，逐项抓取全部 80 个源并与本地提交内容比对（CRLF/LF 归一）**80/80 一致**。
+   对 `@main/index.json` 及本次新增/更新的 27 个 `sources/**` 文件逐条调用 purge，服务端均返回
+   `status: finished`、`CF: true`、`FY: true`；传播期间节点曾短暂返回旧 60 条索引、旧版脚本或新增文件 404，
+   不是推送失败。按主域名复测直到稳定后，**`cdn.jsdelivr.net` 与 `fastly.jsdelivr.net` 的 `@main` 订阅均 80/80**：
+   索引 19,913 B、与本地 `index.json` 字节一致，80 个源全部 HTTP 200 且与提交版本一致。
+   本次 **`gcore.jsdelivr.net@main` 在多次 purge 与数分钟等待后仍命中旧 60 条索引**（`age` 持续增长、`etag` 为旧值）；
+   旧索引仍可解析但不会列出新增的 20 个源，需要新清单时优先用主域名、fastly 或不可变 SHA 地址。
 3. DNS 同时返回 IPv6（如 `2a04:4e42::`、`2606:50c0::`）。若设备优先 IPv6 而该路径不通，
    可能表现为"偶发很慢"；这是设备/网络侧问题，与本仓无关。
 4. 本表不含 Gitee —— 它需要**另建仓库**（与"不新建仓库"的决定冲突）且对 NSFW 内容有审核下架风险。
