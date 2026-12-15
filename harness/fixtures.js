@@ -51,14 +51,6 @@ const EXPECTED = {
 
   // 空列表：解析器必须返回 0 条且**不抛异常**（上游最容易在这里静默吞掉错误）
   EmptyGalleryList: { galleries: 0, mode: 'unknown', uploader: false },
-
-  // 其他真实页面，用于后续阶段逐项接上
-  GalleryListParserNew3: { galleries: 25, mode: 'unknown' },
-  GalleryListUploader: { galleries: 25, mode: 'unknown' },
-  FavoritesListParser: { galleries: null, mode: 'favorites' },
-  GalleryTopListEX: { galleries: null, mode: 'toplist' },
-  TopListGallary: { galleries: null, mode: 'toplist' },
-  GalleryTopList: { galleries: null, mode: 'toplist' },
 };
 
 /**

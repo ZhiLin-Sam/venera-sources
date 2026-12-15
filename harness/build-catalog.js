@@ -2,19 +2,22 @@
 /**
  * 汇总器：把多个上游源仓库合并成本仓库的 `index.json` + `sources/mirror/**` 镜像。
  *
- * 为什么要有生成脚本而不是手写 index.json：清单里有 15 个 key 跨仓库重复，
+ * 为什么要有生成脚本而不是手写 index.json：清单里有多个 key 跨仓库重复，
  * 去重必须**按宿主自己的版本比较规则**决定谁赢，且要可复算、可复核、可重跑。
  *
  * 去重规则（与宿主一致，见 doc/api/comic_source.zh.md:354 与 parser.dart:24）：
  *   前 3 段按整数比较；第 4 段只特判字面量 "hotfix"，否则按字典序。
- *   版本高者胜；**同版本时主目录（venera-configs）优先**。
+ *   版本高者胜；同版本时内容一致则主目录（venera-configs）优先，
+ *   同版本但内容不同必须走人工覆盖表，未登记直接中止。
+ *
+ * 只镜像最终入选的文件：落选、被覆盖或语义摘除的上游文件不写入 `sources/mirror/**`。
  *
  * 用法：
  *   node harness/build-catalog.js \
  *     --venera-configs <已克隆目录> \
  *     --venera-comic-source <已克隆目录>
  *
- * 只会写：index.json、sources/mirror/**、docs/mirror-provenance.md
+ * 只会写：index.json、sources/mirror/**（生成目录，会清掉未入选的旧文件）、docs/mirror-provenance.md
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -90,6 +93,13 @@ function loadCatalog(dir, label) {
  * 于是选错 = 用户长期停留在较差的那份，**而且永远收不到提示**。每条都要写明理由，供复核。
  */
 const WINNER_OVERRIDES = {
+  mh1234: {
+    repo: 'venera_comic_source',
+    why:
+      '两边 version 都是 1.0.0；han 侧是 2026-11 基于 Keiyoushi Mihon 扩展重写的新源（SPDX Apache-2.0），' +
+      '使用现行域名 m.wmh1234.com 与阅读页解析，带空结果/改版报错和编号校验；' +
+      'vc 侧仍是旧版，指向 amh1234.com 并在 loadEp 里硬编码图床 gmh1234.wszwhg.net',
+  },
   comic_walker: {
     repo: 'venera_comic_source',
     why:
@@ -105,18 +115,18 @@ const WINNER_OVERRIDES = {
 };
 
 /**
- * 语义冗余（同一站点的不同 key）：旧版**不再列入清单**，但文件仍保留在镜像里（可随时恢复）。
+ * 语义冗余（同一站点的不同 key）：旧版**不再列入清单，也不再镜像**。
  *
  * 与 WINNER_OVERRIDES 的区别：那个是"同 key 选哪一份"，这个是"两个 key 其实是同一站点"。
  * 不处理的话，用户会在源列表里看到同一站点的两个条目，不知道该装哪个。
- * 判据与证据见 docs/redundancy-strategy.md（L2）。
+ * 需要恢复时删掉对应条目并重跑生成器（前提是上游仍提供该源）。
  */
 const SUPERSEDED_KEYS = {
   ikmmh: {
     supersededBy: 'ikmmh_v2',
     why:
       '同一站点：两者都暴露 base_url 设置且三要素相同，实现相似度 78.6%；ikmmh_v2 是 v3.0.0 重写版，' +
-      'ikmmh v1.0.6 已过时。旧文件保留在镜像中，仅不列入清单（需恢复时删掉此条即可）。',
+      'ikmmh v1.0.6 已过时。仅保留新版；需要恢复时删掉 SUPERSEDED_KEYS 对应条目并重跑生成器。',
   },
 };
 
@@ -139,20 +149,16 @@ function main() {
 
   const catalogs = specs.map((s) => ({ ...s, entries: loadCatalog(s.dir, s.label) }));
 
-  // 1) 全部镜像：每个上游条目的文件都原样复制，保留仓库分层，避免同名覆盖。
-  const mirrored = [];
+  // 1) 读取并评估全部上游候选；此时不落盘，等去重结束后只复制最终入选文件。
+  const candidates = [];
   const versionFixes = [];
   for (const c of catalogs) {
-    const destDir = path.join(MIRROR_DIR, c.label);
-    fs.mkdirSync(destDir, { recursive: true });
     for (const e of c.entries) {
       const src = path.join(c.dir, e.fileName);
       if (!fs.existsSync(src)) throw new Error(`${c.label}: 条目 ${e.key} 的文件不存在: ${e.fileName}`);
-      const dest = path.join(destDir, e.fileName);
-      fs.copyFileSync(src, dest);
 
       // 以**脚本自身**的 key/version 为准（见 scriptMeta 的说明），清单只提供 name/描述。
-      const meta = scriptMeta(dest);
+      const meta = scriptMeta(src);
       if (meta.key && meta.version && (meta.key !== e.key || meta.version !== e.version)) {
         versionFixes.push({
           repo: c.label,
@@ -163,12 +169,12 @@ function main() {
           scriptVersion: meta.version,
         });
       }
-      mirrored.push({
+      candidates.push({
         ...e,
         key: meta.key || e.key,
         version: meta.version || e.version,
         mirrorPath: path.posix.join('sources/mirror', c.label, e.fileName),
-        absPath: dest,
+        absPath: src,
       });
     }
   }
@@ -181,7 +187,7 @@ function main() {
   const decisions = [];
   const overridesUsed = [];
   const unresolved = [];
-  for (const e of mirrored) {
+  for (const e of candidates) {
     const prev = byKey.get(e.key);
     if (!prev) {
       byKey.set(e.key, e);
@@ -230,7 +236,7 @@ function main() {
     );
   }
 
-  // 2b) 语义冗余：同一站点的不同 key（L2）。旧版只从清单里摘掉，镜像文件保留。
+  // 2b) 语义冗余：同一站点的不同 key（L2）。旧版从清单摘掉，也不再复制。
   const superseded = [];
   for (const [key, info] of Object.entries(SUPERSEDED_KEYS)) {
     if (byKey.has(key) && byKey.has(info.supersededBy)) {
@@ -254,6 +260,28 @@ function main() {
   if (!own) throw new Error(`汇总结果里没有 ${OWN_SOURCE.key}，无法接管`);
   Object.assign(own, OWN_SOURCE);
 
+  // 3b) 只镜像最终入选的上游文件。sources/mirror 是生成目录：先完整重建，
+  //     确保上游删除/改名、以及本仓去重换了胜者后都不会留下过期文件。
+  //     自有源来自 sources/ehentai.js，不需要镜像副本。
+  const mirrorFiles = [...byKey.values()].filter((e) => e.key !== OWN_SOURCE.key);
+  fs.rmSync(MIRROR_DIR, { recursive: true, force: true });
+  fs.mkdirSync(MIRROR_DIR, { recursive: true });
+  for (const e of mirrorFiles) {
+    const dest = path.join(ROOT, e.mirrorPath);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    // 只统一换行符为 LF：上游混用 LF/CRLF，工作树统一后才能稳定复现 git diff 与内容比较。
+    const source = fs.readFileSync(e.absPath, 'utf8').replace(/\r\n/g, '\n');
+    fs.writeFileSync(dest, source, 'utf8');
+  }
+  const mirrorCounts = { 'venera-configs': 0, venera_comic_source: 0 };
+  let apacheFiles = 0;
+  for (const e of mirrorFiles) {
+    mirrorCounts[e.repo] += 1;
+    if (/SPDX-License-Identifier:\s*Apache-2\.0/.test(fs.readFileSync(path.join(ROOT, e.mirrorPath), 'utf8'))) {
+      apacheFiles += 1;
+    }
+  }
+
   fs.writeFileSync(path.join(ROOT, 'index.json'), `${JSON.stringify(entries, null, 2)}\n`, 'utf8');
 
   // 4) 来源与去重决策存档（生成物，便于复核）。
@@ -264,12 +292,14 @@ function main() {
   lines.push('');
   lines.push('## 上游');
   lines.push('');
-  lines.push('| 目录 | 上游仓库 | 条目数 | 许可证 |');
+  lines.push('| 上游仓库 | 上游条目数 | 本仓入选镜像 | 许可证状态 |');
   lines.push('|---|---|---|---|');
-  lines.push('| `sources/mirror/venera-configs/` | https://github.com/venera-app/venera-configs | ' + catalogs[0].entries.length + ' | **无**（仓库内无 LICENSE 文件，返回 404） |');
-  lines.push('| `sources/mirror/venera_comic_source/` | https://github.com/handahao666-boop/venera_comic_source | ' + catalogs[1].entries.length + ' | **无**（GitHub API `license` 为 null） |');
+  lines.push('| https://github.com/venera-app/venera-configs | ' + catalogs[0].entries.length + ' | ' + mirrorCounts['venera-configs'] + ' | **未声明**（仓库内无 LICENSE 文件） |');
+  lines.push('| https://github.com/handahao666-boop/venera_comic_source | ' + catalogs[1].entries.length + ' | ' + mirrorCounts.venera_comic_source + ' | 混合：' + apacheFiles + ' 个入选文件带 `SPDX-License-Identifier: Apache-2.0`（Mihon 转换源）；其余未单独声明 |');
   lines.push('');
-  lines.push(`镜像文件总数：${mirrored.length}（两仓库各自完整镜像，不合并、不覆盖）`);
+  lines.push(`上游候选共 ${candidates.length} 个；本仓实际镜像 **${mirrorFiles.length}** 个（venera-configs ${mirrorCounts['venera-configs']} + venera_comic_source ${mirrorCounts.venera_comic_source}）。`);
+  lines.push('');
+  lines.push('两仓分层存放、不合并同名文件；只复制最终入选的文件（仅将行尾统一为 LF，不改代码），落选、被覆盖与语义摘除的候选**不落盘**。');
   lines.push('');
   const dupKeyCount = new Set(decisions.map((d) => d.key)).size;
   lines.push(`## 去重决策（重复 key ${dupKeyCount} 组 / 落选文件 ${decisions.length} 个）`);
@@ -297,7 +327,7 @@ function main() {
     lines.push('无。');
   } else {
     lines.push('这些条目与另一个 key 指向**同一站点**，同时列出会让用户不知道该装哪个；');
-    lines.push('旧版文件仍保留在镜像中，需要时可从本表恢复（删掉 `SUPERSEDED_KEYS` 对应条目即可）。');
+    lines.push('旧版不再列入清单也不镜像；需要恢复时删掉 `SUPERSEDED_KEYS` 对应条目并重跑生成器（前提是上游仍提供该源）。');
     lines.push('');
     lines.push('| 摘除 | 版本 | 保留 | 理由 |');
     lines.push('|---|---|---|---|');
@@ -338,18 +368,19 @@ function main() {
     lines.push('宿主以清单版本与已装版本比较 → 永远认为有更新，装完仍是 1.6.6，形成更新循环。');
   }
   lines.push('');
-  lines.push('## 许可证提醒');
+  lines.push('## 许可与再分发');
   lines.push('');
-  lines.push('两个上游仓库都**没有声明任何许可证**（默认 = 保留所有权利），本目录是其衍生镜像。');
-  lines.push('若本仓为公开仓库，这些文件即属**公开再分发**，责任由本仓承担；');
-  lines.push('收到权利人异议应即删除对应文件。更保守的替代形态是 `subscription/index.json`');
-  lines.push('（只含清单 + `url` 指向上游，不含他人代码）。');
+  lines.push(`- handahao666-boop/venera_comic_source 的入选镜像中有 ${apacheFiles} 个带 Apache-2.0 SPDX 标识的 Mihon 转换源，脚本头部的 SPDX 与上游来源链接原样保留；许可证全文见 licenses/Apache-2.0.txt。`);
+  lines.push('- venera-configs 未声明许可证；venera_comic_source 其余文件也未单独声明许可证。无许可证默认保留所有权利，公开镜像的再分发责任由本仓承担。');
+  lines.push('- 收到权利人异议即删除对应文件并从清单摘除；本仓不授予第三方代码任何额外许可。');
+  lines.push('');
   lines.push('另：字节级比对前请先统一行尾 —— 本机 `core.autocrlf=true` 会把镜像文件的行尾规范化。');
   lines.push('');
   fs.mkdirSync(path.join(ROOT, 'docs'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'docs', 'mirror-provenance.md'), lines.join('\n'), 'utf8');
 
-  console.log(`镜像文件: ${mirrored.length}`);
+  console.log(`上游候选: ${candidates.length}`);
+  console.log(`实际镜像文件: ${mirrorFiles.length}（venera-configs ${mirrorCounts['venera-configs']} + venera_comic_source ${mirrorCounts.venera_comic_source}）`);
   console.log(`清单条目: ${entries.length}（含自有 ${OWN_SOURCE.key}）`);
   console.log(`去重决策: ${decisions.length} 次判定（重复 key ${new Set(decisions.map((d) => d.key)).size} 组）`);
   console.log(`人工覆盖（同版本内容不同）: ${overridesUsed.length} 处`);

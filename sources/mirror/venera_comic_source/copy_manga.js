@@ -1,9 +1,10 @@
 class CopyManga extends ComicSource {
     name = "拷贝漫画"
     key = "copy_manga"
-    version = "1.6.6"
+    version = "1.7.2"
     minAppVersion = "1.6.0"
-    url = "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/copy_manga.js"
+    url = "https://raw.githubusercontent.com/handahao666-boop/venera_comic_source/main/copy_manga.js"
+    // v1.7.2 基于用户提供的 v1.6.6，仅调整发布版本和更新地址。响应回放、真网读取样本与桌面导入通过，覆盖范围及未验证项见仓库 docs 发布记录。
 
     //====修改====【新增自动重置设备指纹函数】
     /**

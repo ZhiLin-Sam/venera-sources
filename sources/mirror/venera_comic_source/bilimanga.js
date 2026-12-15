@@ -1,5 +1,8 @@
 /** @type {import('./_venera_.js')} */
 
+// 1.2.9 跟随阅读页实际引用的排序脚本，兼容原站更换脚本文件名后的章节。
+// 原站 5 章共 134 页与网页脚本排出的可见顺序一致，抽查 17 张图片。Venera 客户端实机翻页待验证。
+
 /**
  * 嗶哩漫畫 (www.bilimanga.net)
  *
@@ -54,7 +57,6 @@
 // 真實瀏覽器實測結果：搜「海賊」→ 2 條（ONE PIECE ～海賊王～ / 全彩版）；
 // 搜「輕音」→ 2 條（K－ON！輕音部 等）；搜「戀愛」→ 30 條。
 //
-// 本版仍保留降級：任何一步失敗都安全回空結果（不拋錯），避免把站點風控表現成源的崩潰。
 // 【可選】圖片轉碼代理模板，留空 = 直連原站。
 // 本站章節圖只有 AVIF，部分 Android 機型解不了；若你自建了能轉碼的代理，填在這裡即可全域生效。
 //   const IMG_PROXY_TEMPLATE = "https://example.com/avif2jpg?url={url}";
@@ -64,11 +66,12 @@ const IMG_PROXY_TEMPLATE = "";
 class BiliManga extends ComicSource {
   name = "嗶哩漫畫";
   key = "bilimanga";
-  version = "1.1.7";
+  version = "1.2.9";
   minAppVersion = "1.6.0";
+  searchQueue = Promise.resolve();
+  searchHttpClient = "";
 
-  // 更新链接，请替换为你自己的托管地址
-  url = "";
+  url = "https://raw.githubusercontent.com/handahao666-boop/venera_comic_source/main/bilimanga.js";
 
   get baseUrl() {
     return "https://www.bilimanga.net";
@@ -149,8 +152,9 @@ class BiliManga extends ComicSource {
     try {
       b = new Uint8Array(buffer);
     } catch (e) {
-      return buffer;
+      throw "圖片響應不是有效字節";
     }
+    if (b.length < 12) throw "圖片響應為空或不完整";
     // 首字節是 '<' 說明是 HTML（Cloudflare 攔截頁）
     if (b.length > 0 && b[0] === 0x3c) {
       throw "圖片響應是 HTML（被站點風控攔截）";
@@ -163,6 +167,25 @@ class BiliManga extends ComicSource {
       const gif = b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46;
       if (!ftyp && !jpeg && !png && !riff && !gif) {
         throw "圖片響應不是圖片格式（很可能被站點風控攔截）";
+      }
+      if (jpeg && (b[b.length - 2] !== 0xff || b[b.length - 1] !== 0xd9)) throw "圖片傳輸不完整，請重試";
+      if (ftyp) {
+        // AVIF 有文件头也可能只下载到半张；逐个检查顶层 BMFF box 的长度。
+        let offset = 0;
+        const uint32 = i => b[i] * 16777216 + b[i + 1] * 65536 + b[i + 2] * 256 + b[i + 3];
+        while (offset < b.length) {
+          if (offset + 8 > b.length) throw "AVIF 圖片傳輸不完整";
+          let size = uint32(offset);
+          let headerSize = 8;
+          if (size === 1) {
+            if (offset + 16 > b.length) throw "AVIF 圖片傳輸不完整";
+            size = uint32(offset + 8) * 4294967296 + uint32(offset + 12);
+            headerSize = 16;
+          }
+          if (size === 0) size = b.length - offset;
+          if (size < headerSize || offset + size > b.length) throw "AVIF 圖片傳輸不完整";
+          offset += size;
+        }
       }
     }
     return buffer;
@@ -201,9 +224,35 @@ class BiliManga extends ComicSource {
   };
 
   async fetchBody(label, url) {
-    let res = await Network.get(url, this.pageHeaders());
-    if (res.status !== 200) throw label + " 请求失败: " + res.status;
-    return res.body;
+    let failure = "";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const headers = Object.assign({}, this.pageHeaders(), {"Referer": this.baseUrl + "/"});
+        if (label === "ep") headers["cache-time"] = "no";
+        const res = await Network.get(url, headers);
+        if (res.status !== 200) {
+          if (![403, 408, 429, 500, 502, 503, 504].includes(res.status)) throw {permanent: true, message: "HTTP " + res.status};
+          throw new Error("HTTP " + res.status);
+        }
+        const body = String(res.body || "");
+        if (!body.trim() || /<title[^>]*>\s*(?:Just a moment|Attention Required)/i.test(body)) throw new Error("网站返回验证页或空响应");
+        if (!/<\/html\s*>/i.test(body)) throw new Error("网页传输不完整");
+        if (label === "home" || label === "categoryComics" || label.startsWith("top-")) this.checkedBookList(body);
+        return body;
+      } catch (e) {
+        failure = e?.message || String(e);
+        if (e?.permanent) break;
+      }
+    }
+    throw new Error(label + " 加载失败（已有限重试）: " + failure + "；" + url);
+  }
+
+  coverKey(value) {
+    let url = String(value || "").trim();
+    if (!url) return "";
+    if (url.startsWith("//")) url = "https:" + url;
+    else if (url.startsWith("/")) url = this.baseUrl + url;
+    return url + (url.includes("?") ? "&" : "?") + "venera_bl=119";
   }
 
   // 解析 .book-li 漫画卡片
@@ -236,7 +285,7 @@ class BiliManga extends ComicSource {
       id: id,
       title: title,
       subTitle: subTitle,
-      cover: cover,
+      cover: this.coverKey(cover),
     });
   }
 
@@ -253,6 +302,17 @@ class BiliManga extends ComicSource {
     }
     doc.dispose();
     return comics;
+  }
+
+  checkedBookList(html) {
+    const comics = this.parseBookList(html);
+    if (comics.length) return comics;
+    const doc = new HtmlDocument(html);
+    try {
+      const text = String(doc.querySelector("body")?.text || "");
+      if (doc.querySelector(".book-ol") && /(?:沒有|没有|未找到|查無|查无|暫無|暂无).{0,20}(?:漫畫|漫画|結果|结果|作品)/.test(text)) return [];
+      throw new Error("列表未返回有效漫画，可能是错误页或网页结构已变化");
+    } finally { doc.dispose(); }
   }
 
   // 站点搜索命中**唯一一条**时会直接 302 跳到详情页
@@ -327,7 +387,7 @@ class BiliManga extends ComicSource {
     return new Comic({
       id: id,
       title: title || id,
-      cover: cover,
+      cover: this.coverKey(cover),
       subTitle: "",
     });
   }
@@ -367,10 +427,10 @@ class BiliManga extends ComicSource {
       load: async (page) => {
         let url =
           this.baseUrl +
-          `/filter/postdate_0_0_0_0_0_0_0_${page}_0_0_0.html`;
+          `/filter/lastupdate_0_0_0_0_0_0_0_${page}_0_0_0.html`;
         let body = await this.fetchBody("home", url);
         let comics = this.parseBookList(body);
-        let maxPage = this.extractMaxPage(body, 54);
+        let maxPage = this.extractMaxPage(body, 1);
         if (maxPage < 1) maxPage = 1;
         return { comics: comics, maxPage: maxPage };
       },
@@ -394,23 +454,27 @@ class BiliManga extends ComicSource {
           { key: "newhot", title: "新書榜" },
         ];
         let parts = [];
-        await Promise.all(
-          ranks.map(async (r) => {
+        // 原来同时发出12个排行榜请求，弱网下会挤占首页和图片连接。
+        let next = 0;
+        await Promise.all(Array.from({length: 3}, async () => {
+          while (next < ranks.length) {
+            const index = next++;
+            const r = ranks[index];
             try {
               let body = await this.fetchBody(
                 "top-" + r.key,
                 this.baseUrl + "/top/" + r.key + "/1.html"
               );
-              parts.push({
+              parts[index] = {
                 title: r.title,
                 comics: this.parseBookList(body),
                 viewMore: null,
-              });
-            } catch (e) {
-              parts.push({ title: r.title, comics: [], viewMore: null });
-            }
-          })
-        );
+              };
+            } catch (e) { parts[index] = { error: String(e) }; }
+          }
+        }));
+        const failed = parts.find(part => part.error);
+        if (failed) throw new Error("排行榜未完整加载: " + failed.error);
         return { data: parts, maxPage: 1 };
       },
     },
@@ -469,7 +533,7 @@ class BiliManga extends ComicSource {
   // 实测直接 GET /search.html?key=xxx 只会拿到一个没有结果的壳页（5283 字节、0 张卡片），
   // 页面里那段混淆内联脚本做的事就是：加载 ?search_guard=js 拿到 jieqiSearchJs cookie，
   // 再 XHR ?search_guard=redeem 兑换，之后才有资格提交搜索。
-  async unlockSearch() {
+  async unlockSearch(headers) {
     // 站点是 jieqi 系 CMS，搜索前必须走完一次 search_guard 三件套换「一次性票据」：
     //   GET /search.html                       -> 下发 jieqiSearchCss
     //   GET /search.html?search_guard=css
@@ -478,88 +542,112 @@ class BiliManga extends ComicSource {
     // 票据用一次就废，所以每次搜索都要重新走一遍；旧票据残留会让服务端直接回空页。
     // 这里把守卫类 cookie 先置空（而不是 deleteCookies，避免连登录 cookie 一起丢），
     // 保证换到的是新票据。
-    try {
-      Network.setCookies(this.baseUrl, [
-        new Cookie({ name: "jieqiSearchCss", value: "", domain: "www.bilimanga.net" }),
-        new Cookie({ name: "jieqiSearchJs", value: "", domain: "www.bilimanga.net" }),
-        new Cookie({ name: "jieqiSearchTicket", value: "", domain: "www.bilimanga.net" }),
-      ]);
-    } catch (e) {
-    }
+    Network.setCookies(this.baseUrl, [
+      new Cookie({ name: "jieqiSearchCss", value: "", domain: "www.bilimanga.net" }),
+      new Cookie({ name: "jieqiSearchJs", value: "", domain: "www.bilimanga.net" }),
+      new Cookie({ name: "jieqiSearchTicket", value: "", domain: "www.bilimanga.net" }),
+    ]);
 
-    const htmlHeaders = Object.assign({}, this.pageHeaders(), {
+    const htmlHeaders = Object.assign({}, headers, {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     });
 
-    try {
-      await Network.get(this.baseUrl + "/search.html", htmlHeaders);
+    const url = this.baseUrl + "/search.html";
+    this.checkSearchResponse(await Network.get(url, htmlHeaders), "搜索页面");
+    this.checkSearchResponse(await Network.get(url + "?search_guard=css", {
+      ...htmlHeaders, Accept: "text/css,*/*;q=0.1",
+    }), "搜索准备");
 
-      await Network.get(
-        this.baseUrl + "/search.html?search_guard=css",
-        Object.assign({}, htmlHeaders, { "Accept": "text/css,*/*;q=0.1" })
-      );
-
-      const js = await Network.get(
-        this.baseUrl + "/search.html?search_guard=js",
-        Object.assign({}, htmlHeaders, { "Accept": "*/*" })
-      );
-
-      const m = /jieqiSearchJs=([^";]+)/.exec(String(js.body || ""));
-
-      if (m) {
-        try {
-          Network.setCookies(this.baseUrl, [
-            new Cookie({ name: "jieqiSearchJs", value: m[1], domain: "www.bilimanga.net" }),
-          ]);
-        } catch (e) {}
-      }
-
-      await Network.get(
-        this.baseUrl + "/search.html?search_guard=redeem&r=" + Date.now(),
-        Object.assign({}, htmlHeaders, { "Accept": "*/*", "X-Requested-With": "XMLHttpRequest" })
-      );
-
-      return true;
-    } catch (e) {
-      return false;
+    const js = await Network.get(url + "?search_guard=js", { ...htmlHeaders, Accept: "*/*" });
+    this.checkSearchResponse(js, "搜索准备");
+    const m = /jieqiSearchJs=([^";]+)/.exec(String(js.body || ""));
+    if (m) {
+      Network.setCookies(this.baseUrl, [
+        new Cookie({ name: "jieqiSearchJs", value: m[1], domain: "www.bilimanga.net" }),
+      ]);
     }
+
+    const result = await Network.get(url + "?search_guard=redeem&r=" + Date.now(), {
+      ...htmlHeaders, Accept: "*/*", "X-Requested-With": "XMLHttpRequest",
+    });
+    this.checkSearchResponse(result, "搜索准备");
   }
 
-  // 搜索
-  //
-  // 已知限制：站点把搜索 POST 放在 Cloudflare WAF 后面，非浏览器客户端常被 403 拦截
-  // （实测带/不带 guard cookie 都出现过 403，且拦截是间歇性的）。
-  // 因此这里严格按站点协议发起请求，但任何失败都安全降级为「空结果」而不是抛错，
-  // 避免把站点侧风控表现成源的崩溃。
+  checkSearchResponse(response, label) {
+    const body = String(response.body || "");
+    if (response.status === 403 ||
+        /<title[^>]*>\s*(?:Just a moment|Attention Required)/i.test(body)) {
+      throw new Error(label + "需要原站验证，请在浏览器打开哔哩漫画搜索页确认");
+    }
+    if (response.status === 429) throw new Error(label + "过于频繁，请稍后重试");
+    if (response.status !== 200) throw new Error(label + "返回 HTTP " + response.status);
+    return body;
+  }
+
+  isSearchChallenge(body) {
+    return /<title[^>]*>\s*(?:搜尋|搜索|搜寻)\s*(?:驗證|验证)\s*<\/title>/i.test(String(body || ""));
+  }
+
+  async submitSearchCode(body, url, headers, retry) {
+    const doc = new HtmlDocument(body);
+    let imagePath;
+    let fields;
+    try {
+      const form = doc.querySelector('form[method="post"]');
+      const action = form?.attributes.action?.trim();
+      if (!form || (action && action !== url && this.baseUrl + action !== url) ||
+          !form.querySelector('input[name="search_code"]')) {
+        throw new Error("原站验证码表单无法识别");
+      }
+      imagePath = form.querySelector("#search-captcha")?.attributes.src;
+      fields = ["searchkey", "searchtype", "search_challenge"].map(name => {
+        const value = form.querySelector('input[type="hidden"][name="' + name + '"]')?.attributes.value;
+        if (!value) throw new Error("原站验证码表单缺少必要字段");
+        return name + "=" + encodeURIComponent(value);
+      });
+    } finally {
+      doc.dispose();
+    }
+    if (!/^\/checkcode\.php\?[^#\s]+$/.test(imagePath || "")) {
+      throw new Error("原站验证码图片地址无效");
+    }
+    if (retry) imagePath += "&refresh=" + Date.now();
+    const image = await Network.fetchBytes("GET", this.baseUrl + imagePath, {
+      ...headers, Referer: url, Accept: "image/*", "cache-time": "no",
+    });
+    if (image.status !== 200) throw new Error("验证码图片加载失败，HTTP " + image.status);
+    BiliManga.validateImageBytes(image.body);
+
+    const title = retry ? "验证未通过，请输入新图片上的验证码" : "请输入哔哩漫画的图片验证码";
+    const code = await UI.showInputDialog(title, value =>
+      /^[A-Za-z0-9]{4}$/.test(value.trim()) ? null : "请输入图片中的 4 位字母或数字", image.body);
+    if (code == null) throw new Error("已取消搜索验证");
+    fields.push("search_code=" + encodeURIComponent(code.trim()));
+    return Network.post(url, { ...headers, Referer: url,
+      "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+    }, fields.join("&"));
+  }
+
   search = {
-    load: async (keyword, options, page) => {
+    loadNext: async (keyword, options, next) => {
       const kw = String(keyword == null ? "" : keyword).trim();
-
-      // 空关键词只会拿到空壳页
-      if (!kw) {
-        return { comics: [], maxPage: 1 };
+      if (!kw) return { comics: [], next: null };
+      const nextUrl = next == null ? null : this.searchUrl(next, false);
+      if (next != null && !nextUrl) {
+        throw new Error("原站搜索分页链接无效");
       }
 
-      // 站点对搜索次数限流（实测连搜几次就会被拦），所以这里最多只发两次查询：
-      // 先原样，失败再试一个归一化片段（详见 searchVariants）。
-      const variants = this.searchVariants(kw);
-
-      for (let i = 0; i < variants.length; i++) {
-        // 站点对连续搜索限流：两次查询挨着发，第二次会被判为 0 条，实测要等约 6 秒才恢复。
-        if (i > 0) {
-          try {
-            await new Promise((resolve) => setTimeout(resolve, 6000));
-          } catch (e) {}
-        }
-
-        const r = await this.runSearch(variants[i], 1);
-
-        if (r) {
-          return r;
-        }
-      }
-
-      return { comics: [], maxPage: 1 };
+      // 搜索表单的会话 cookie 由同一源共用，准备和提交须按顺序执行。
+      const task = this.searchQueue.then(async () => {
+        if (nextUrl) return this.runSearch(kw, nextUrl);
+        const variants = this.searchVariants(kw);
+        const first = await this.runSearch(variants[0], null);
+        if (first.comics.length || variants.length === 1) return first;
+        await new Promise(resolve => setTimeout(resolve, 6000));
+        return this.runSearch(variants[1], null);
+      });
+      this.searchQueue = task.catch(() => {});
+      return task;
     },
     optionList: [],
     enableTagsSuggestions: false,
@@ -570,16 +658,6 @@ class BiliManga extends ComicSource {
   // 所以只要查询里带符号（全角标点/破折号等）且含中日文，就**先拿中日文片段去搜**，
   // 这样一次请求就能命中，也不会白跑一次触发站点限流；原样查询作为兜底留到第二次。
   searchVariants(kw) {
-    const out = [kw];
-
-    const push = (v) => {
-      const s = String(v == null ? "" : v).trim();
-
-      if (s && s !== kw && out.indexOf(s) < 0) {
-        out.push(s);
-      }
-    };
-
     const cjk = (kw.match(/[\u3400-\u9fff\u3040-\u30ff]{2,}/g) || []).sort((a, b) => b.length - a.length)[0];
 
     // 只有当查询里混了符号/全角标点，或同时含中日文与英文时才降级；
@@ -590,64 +668,290 @@ class BiliManga extends ComicSource {
       return [cjk, kw];
     }
 
-    return out;
+    return [kw];
   }
 
-  // 单次搜索：换票 → POST /search.html + searchkey → 解析。attempts 次内换票重试。
-  async runSearch(q, attempts) {
-    const enc = encodeURIComponent(q);
+  searchUrl(href, detail) {
+    let path = String(href || "").trim();
+    if (path.startsWith("?") && !detail) path = "/search.html" + path;
+    if (path.startsWith("https://") || path.startsWith("//")) {
+      const absolute = path.startsWith("//") ? "https:" + path : path;
+      if (!absolute.startsWith(this.baseUrl + "/")) return null;
+      path = absolute.slice(this.baseUrl.length);
+    } else if (!path.startsWith("/")) {
+      path = "/" + path;
+    }
+    const valid = detail
+      ? /^\/detail\/\d+\.html(?:\?[^#]*)?$/.test(path)
+      : /^\/search\.html\?[^#]+$/.test(path) ||
+        /^\/search\/[^\s/?#\\]+_[1-9]\d*\.html$/.test(path);
+    return valid ? this.baseUrl + path : null;
+  }
 
-    for (let attempt = 0; attempt < (attempts || 1); attempt++) {
-      if (attempt > 0) {
-        try {
-          await new Promise((resolve) => setTimeout(resolve, 1200));
-        } catch (e) {}
+  async runSearch(keyword, next) {
+    let httpClient = this.searchHttpClient;
+    const appVersion = typeof APP === "undefined" ? "" : String(APP.version || "");
+    const [major, minor, patch] = appVersion.split(".").map(part => parseInt(part, 10));
+    const canSwitchClient = major > 1 || (major === 1 && (minor > 6 || (minor === 6 && patch >= 3)));
+    for (let attempt = 0; ; attempt++) {
+      const url = this.baseUrl + "/search.html";
+      const headers = { ...this.pageHeaders(), Referer: url };
+      if (httpClient) headers.http_client = httpClient;
+      try {
+        let response;
+        let responseUrl = next || url;
+        if (next == null) {
+          await this.unlockSearch(headers);
+          response = await Network.post(url, {
+            ...headers, "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
+          }, "searchkey=" + encodeURIComponent(keyword));
+        } else {
+          response = await Network.get(next, { ...headers, "cache-time": "no" });
+        }
+
+        for (let verification = 0; ; verification++) {
+          if ([301, 302, 303, 307, 308].includes(response.status)) {
+            const loc = response.headers?.location || response.headers?.Location;
+            const target = this.searchUrl(loc, true) || this.searchUrl(loc, false);
+            if (target) {
+              response = await Network.get(target, { ...headers, "cache-time": "no" });
+              responseUrl = target;
+            }
+          }
+          if (!this.isSearchChallenge(response.body)) break;
+          if (verification === 2) throw new Error("原站连续两次未通过验证码，请重试搜索");
+          response = await this.submitSearchCode(response.body, responseUrl, headers, verification > 0);
+        }
+
+        const body = this.checkSearchResponse(response, "搜索请求");
+        if (!/<\/html\s*>/i.test(body)) throw new Error("搜索网页传输不完整");
+        const result = this.parseSearchResults(body, next);
+        this.searchHttpClient = httpClient;
+        return result;
+      } catch (error) {
+        const message = error?.message || String(error);
+        const transportFailure = /tls handshake|HandshakeException|terminated during handshake|UnexpectedEof|connection reset|ECONNRESET/i.test(message)
+          && !/certificat|证书/i.test(message);
+        if (attempt !== 0 || !canSwitchClient || !transportFailure) {
+          if (transportFailure) throw new Error("搜索连接在 HTTPS 握手阶段中断，请检查当前网络后重试");
+          throw new Error("搜索加载失败，" + message);
+        }
+        httpClient = httpClient ? "" : "dart:io";
+      }
+    }
+  }
+
+  parseSearchResults(body, currentPage) {
+    const doc = new HtmlDocument(body);
+    try {
+      const title = doc.querySelector("head title")?.text || "";
+      if (!/(?:搜索|搜尋|搜寻)[\s　]*(?:結果|结果)/.test(title)) {
+        const single = this.parseSingleDetail(body);
+        if (single) return { comics: [single], next: null };
+        throw new Error("原站未返回搜索结果页，请稍后重试");
+      }
+      const comics = this.checkedBookList(body);
+      const href = doc.querySelector(".pagelink a.next")?.attributes.href;
+      const next = this.searchUrl(href, false);
+      return { comics, next: comics.length && next !== currentPage ? next : null };
+    } finally {
+      doc.dispose();
+    }
+  }
+
+  parseCatalog(html, comicId) {
+    const doc = new HtmlDocument(html);
+    try {
+      const catalog = doc.getElementById("volumes") || doc.getElementById("catelogX") || doc;
+      const chapters = new Map();
+      const titleCounts = new Map();
+      for (const link of catalog.querySelectorAll('li.chapter-li a[href*="/read/"]')) {
+        const href = link.attributes.href || "";
+        const match = href.match(/^(?:(?:https:)?\/\/(?:www\.)?bilimanga\.net)?\/read\/(\d+)\/(\d+)\.html(?:[?#].*)?$/i);
+        const title = link.text.trim();
+        if (!match || match[1] !== String(comicId) || !title || chapters.has(match[2])) continue;
+        chapters.set(match[2], { title, link });
+        titleCounts.set(title, (titleCounts.get(title) || 0) + 1);
       }
 
-      try {
-        await this.unlockSearch();
-      } catch (e) {}
-
-      try {
-        const res = await Network.post(
-          this.baseUrl + "/search.html",
-          Object.assign({}, this.pageHeaders(), {
-            "Content-Type": "application/x-www-form-urlencoded;charset=utf-8",
-          }),
-          "searchkey=" + enc
-        );
-
-        if (res.status === 200 && res.body) {
-          const comics = this.parseBookList(res.body);
-
-          if (comics.length > 0) {
-            return { comics: comics, maxPage: this.extractMaxPage(res.body, 1) };
-          }
-
-          // 唯一一条结果会被 302 到详情页（Network 已跟随重定向），从详情页还原这一条
-          const single = this.parseSingleDetail(res.body);
-
-          if (single) {
-            return { comics: [single], maxPage: 1 };
-          }
+      // Retain the website's order for volumes, installments and extras.
+      // Keep the original chapter IDs so saved reading positions still resolve.
+      return new Map(Array.from(chapters, ([id, { title, link }]) => {
+        if (titleCounts.get(title) === 1) return [id, title];
+        for (let node = link.parent; node; node = node.parent) {
+          if (!node.classNames.includes("catalog-volume")) continue;
+          const volume = node.querySelector(".chapter-bar h3")?.text.trim();
+          if (volume) return [id, volume + " · " + title];
+          break;
         }
-
-        // 兼容「Network 没有跟随重定向」的情况：自己按 Location 再取一次详情页
-        const loc = res.headers && (res.headers.location || res.headers.Location);
-
-        if (loc && (res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308)) {
-          const target = /^https?:\/\//.test(loc) ? loc : this.baseUrl + (loc.charAt(0) === "/" ? loc : "/" + loc);
-          const detail = await Network.get(target, this.pageHeaders());
-          const single = detail && detail.status === 200 ? this.parseSingleDetail(detail.body) : null;
-
-          if (single) {
-            return { comics: [single], maxPage: 1 };
-          }
-        }
-      } catch (e) {}
+        return [id, title];
+      }));
+    } finally {
+      doc.dispose();
     }
+  }
 
-    return null;
+  // 仅对规则中的十进制、十六进制整数做加减乘运算，不运行网页脚本。
+  ruleInteger(expression) {
+    const text = expression.replace(/^\(([^()]+)\)$/, "$1");
+    const parts = text.match(/0x[\da-f]+|\d+|[-+*]/gi);
+    if (!parts || parts.join("") !== text || parts.length > 80) return NaN;
+    let sum = 0, term = 1, i = 0;
+    while (i < parts.length) {
+      const sign = parts[i] === "-" ? -1 : 1;
+      if (sign === -1) i++;
+      const value = Number(parts[i++]);
+      term *= sign * value;
+      if (!Number.isSafeInteger(term)) return NaN;
+      if (i === parts.length) break;
+      const op = parts[i++];
+      if (i === parts.length || !["+", "-", "*"].includes(op)) return NaN;
+      if (op === "*") continue;
+      sum += term;
+      if (!Number.isSafeInteger(sum)) return NaN;
+      term = op === "-" ? -1 : 1;
+    }
+    return sum + term;
+  }
+
+  parseReaderRule(script) {
+    if (typeof script !== "string" || script.length > 131072) return null;
+    const start = script.indexOf("/* JIEQI_READER_RULES_BEGIN */");
+    const end = script.indexOf("/* JIEQI_READER_RULES_END */");
+    if (start < 0 || end <= start) return null;
+    const code = script.slice(start, end).replace(/\s+/g, "");
+    // 识别固定页数、章节种子、倒序循环和交换操作。混淆后的变量名可以变化。
+    const init = /=([^,;=]{1,160}),[\w$]+=\[\],([\w$]+)=Number\([\w$]+\)\*\(([^()]+)\)\+\(([^()]+)\),([\w$]+)=\2;for\(/.exec(code);
+    if (!init) return null;
+    const loops = code.slice(init.index + init[0].length);
+    const loop = /;for\([^;{}]*;[^;{}]*;([\w$]+)--\)\{([\w$]+)=\(\2\*\(([^()]+)\)\+\(([^()]+)\)\)%\(([^()]+)\);/.exec(loops);
+    if (!loop || loop[2] !== init[5]) return null;
+    const body = loops.slice(loop.index + loop[0].length);
+    const swap = /^(?:var|let|const)([\w$]+)=Math(?:\.floor|\[[\w$]+\(-?(?:0x[\da-fA-F]+|\d+)\)\])\(([\w$]+)\/\(([^()]+)\)\*\(([\w$]+)\+\(([^()]+)\)\)\),/.exec(body);
+    if (!swap || swap[2] !== loop[2] || swap[4] !== loop[1]) return null;
+    const pair = /^([\w$]+)=([\w$]+)\[([\w$]+)\];\2\[\3\]=\2\[([\w$]+)\][,;]\2\[\4\]=\1;?\}/.exec(body.slice(swap[0].length));
+    if (!pair || pair[3] !== loop[1] || pair[4] !== swap[1]) return null;
+    const values = [init[1], init[3], init[4], loop[3], loop[4], loop[5], swap[3], swap[5]]
+      .map(value => this.ruleInteger(value));
+    if (!values.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+    const [fixed, factor, offset, multiplier, increment, modulus, divisor, step] = values;
+    if (!modulus || modulus !== divisor || step !== 1 || !Number.isSafeInteger(multiplier * modulus + increment)) return null;
+    return { fixed, factor, offset, multiplier, increment, modulus };
+  }
+
+  readerScriptPath(doc) {
+    // 原站把排序逻辑放在 json2.js 后面的同站脚本，文件名会变。
+    // 老页面使用 chapterlog.js。只允许静态目录中的单个 JS 文件。
+    const sources = doc.querySelectorAll("script[src]").map(node => (node.attributes.src || "").trim());
+    const json = sources.findIndex(src => /\/scripts\/json2\.js(?:\?|$)/.test(src));
+    const mobile = /\/themes\/mobile\/js\/[^/?#]+\.js(?:\?|$)/;
+    const afterJson = json >= 0 && sources.slice(json + 1).find(src => mobile.test(src));
+    const src = afterJson || sources.find(url => /\/themes\/mobile\/js\/chapterlog\.js(?:\?|$)/.test(url));
+    if (!src) {
+      if (json >= 0) throw new Error("未找到原站图片排序脚本，请重新加载章节");
+      return null;
+    }
+    const match = src.match(/^(?:(?:https:)?\/\/www\.bilimanga\.net)?(\/themes\/mobile\/js\/[\w-]{1,80}\.js(?:\?v=[\w.-]{1,128})?)$/);
+    if (!match) throw new Error("原站章节排序脚本地址异常，请打开原网页核对");
+    return match[1];
+  }
+
+  async readerRule(path, referer) {
+    // 已核对的版本按完整版本号匹配。参考 erosTeam/koma-sources 2578c392 的原站规则记录。
+    const version = path.match(/\/chapterlog\.js\?v=([\w.-]+)$/)?.[1];
+    const seed = version === "ab-4f0c72ac850f7efe436249ae" ? [689, 149] :
+      version === "ab-6b570ad359b9c376121121b8" ? [281, 309] : null;
+    if (seed) return { fixed: 5, factor: seed[0], offset: seed[1], multiplier: 9302, increment: 49397, modulus: 233280 };
+
+    // 以完整路径区分规则，换名后立即重取。同名文件也定时刷新。
+    const cached = this.lastReaderRule;
+    if (cached?.path === path && Date.now() < cached.expires) return cached.rule;
+    const res = await Network.get(this.baseUrl + path, {
+      ...this.pageHeaders(), Referer: referer, Accept: "*/*", "cache-time": "no",
+    });
+    if (res.status !== 200) throw new Error("读取章节排序规则失败，HTTP " + res.status + "，请重试");
+    const rule = this.parseReaderRule(res.body);
+    if (!rule) throw new Error("无法确认原站图片顺序，请重试或打开原网页查看");
+    this.lastReaderRule = { path, rule, expires: Date.now() + 5 * 60 * 1000 };
+    return rule;
+  }
+
+  restoreReaderOrder(urls, chapter, rule) {
+    const { fixed, factor, offset, multiplier, increment, modulus } = rule;
+    if (urls.length <= fixed + 1) return urls;
+    const order = urls.slice(fixed).map((_, index) => index);
+    let state = chapter * factor + offset;
+    if (!Number.isSafeInteger(state)) throw new Error("原站章节排序参数超出范围");
+    for (let i = order.length - 1; i > 0; i--) {
+      const next = state * multiplier + increment;
+      if (!Number.isSafeInteger(next)) throw new Error("原站图片排序参数超出范围");
+      state = next % modulus;
+      const j = Math.floor(state / modulus * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const result = urls.slice();
+    order.forEach((page, slot) => { result[fixed + page] = urls[fixed + slot]; });
+    return result;
+  }
+
+  async parseChapterImages(html, comicId, epId) {
+    const doc = new HtmlDocument(html);
+    let urls, path, chapter;
+    try {
+      const content = doc.getElementById("acontentz");
+      if (!content) return [];
+      const readerImages = content.querySelectorAll("img.imagecontent");
+      const nodes = readerImages.length ? readerImages : content.querySelectorAll("img");
+      const images = [];
+      const seen = new Set();
+      let missingPage = false;
+      for (const image of nodes) {
+        const attributes = image.attributes;
+        let recognized = false;
+        for (const value of [attributes["data-src"], attributes.src]) {
+          const src = String(value || "").trim().replace(/^\/\//, "https://");
+          const host = /^https?:\/\/(?:[a-z0-9-]+\.)*motiezw\.com\//i.exec(src);
+          if (!host) continue;
+          recognized = true;
+          const file = src.slice(host[0].length).match(/^(\d+)\/(\d+)\/(\d+)\/(\d+)\.(?:avif|jpe?g|webp|png)(?:[?#].*)?$/i);
+          if (file && (file[2] !== String(comicId) || file[3] !== String(epId))) continue;
+          // 原站按正文节点数排页。重复使用一张图片的两页也各占一个位置。
+          if (readerImages.length || !seen.has(src)) {
+            seen.add(src);
+            images.push({src, series: file?.[1], index: file ? Number(file[4]) : null});
+          }
+          break;
+        }
+        if (!recognized && readerImages.length) missingPage = true;
+      }
+
+      urls = images.map(image => image.src);
+      if (!urls.length || !readerImages.length) return urls;
+      path = this.readerScriptPath(doc);
+      if (!path) return urls;
+      if (missingPage) throw new Error("章节图片地址不完整，无法确认页序，请重新加载");
+      if (urls.length === 1) return urls;
+      // 旧网页引用无版本脚本，整章编号已经连续递增时保留原顺序。
+      const legacy = path === "/themes/mobile/js/chapterlog.js";
+      if (legacy) {
+        const first = images[0];
+        if (urls.length <= 6 || (Number.isSafeInteger(first.index) &&
+          images.every((image, i) => image.series === first.series && image.index === first.index + i))) return urls;
+      }
+
+      const params = doc.querySelectorAll("script:not([src])")
+        .map(script => (script.text || script.innerHTML || "").split(/\bReadParams\s*=\s*\{/, 2)[1])
+        .find(Boolean);
+      chapter = params?.match(/(?:^|,)\s*["']?chapterid["']?\s*:\s*["']?(\d+)["']?\s*(?:,|\})/)?.[1];
+      if (!chapter && legacy) return urls;
+      if (chapter !== String(epId) || !Number.isSafeInteger(Number(chapter))) {
+        throw new Error("阅读页章节编号不匹配，请刷新目录后重试");
+      }
+    } finally {
+      doc.dispose();
+    }
+    const rule = await this.readerRule(path, this.baseUrl + "/read/" + comicId + "/" + epId + ".html");
+    return this.restoreReaderOrder(urls, Number(chapter), rule);
   }
 
   // 单本漫画
@@ -659,11 +963,12 @@ class BiliManga extends ComicSource {
       let title = "";
       let titleEl = doc.querySelector(".book-title");
       if (titleEl) title = titleEl.text.trim();
+      if (!title) { doc.dispose(); throw new Error("详情页未返回有效漫画标题，请检查原站或重试"); }
 
       let cover = "";
       let coverImg = doc.querySelector(".book-cover");
       if (coverImg) {
-        cover = coverImg.attributes["src"] || coverImg.attributes["data-src"] || "";
+        cover = coverImg.attributes["data-src"] || coverImg.attributes["src"] || "";
       }
 
       let authors = [];
@@ -684,21 +989,11 @@ class BiliManga extends ComicSource {
       doc.dispose();
 
       // 章節目錄
-      let chapters = new Map();
       let catalog = await this.fetchBody(
         "catalog",
         this.baseUrl + "/read/" + id + "/catalog"
       );
-      let cdoc = new HtmlDocument(catalog);
-      for (let a of cdoc.querySelectorAll('li.chapter-li a[href*="/read/"]')) {
-        let href = a.attributes["href"] || "";
-        let m = href.match(/\/read\/\d+\/(\d+)\.html/);
-        if (!m) continue;
-        let chTitle = a.text ? a.text.trim() : "";
-        if (!chTitle) continue;
-        chapters.set(m[1], chTitle);
-      }
-      cdoc.dispose();
+      const chapters = this.parseCatalog(catalog, id);
 
       if (chapters.size === 0) throw "未解析到章節列表";
 
@@ -708,7 +1003,7 @@ class BiliManga extends ComicSource {
 
       return new ComicDetails({
         title: title || id,
-        cover: cover,
+        cover: this.coverKey(cover),
         description: description,
         tags: tagMap,
         chapters: chapters,
@@ -720,17 +1015,7 @@ class BiliManga extends ComicSource {
         "ep",
         this.baseUrl + "/read/" + comicId + "/" + epId + ".html"
       );
-      let doc = new HtmlDocument(body);
-      let images = [];
-      let content = doc.querySelector("#acontentz") || doc;
-      for (let img of content.querySelectorAll("img")) {
-        let src =
-          img.attributes["data-src"] || img.attributes["src"] || "";
-        if (!src) continue;
-        if (src.indexOf("motiezw.com") === -1) continue;
-        if (images.indexOf(src) === -1) images.push(src);
-      }
-      doc.dispose();
+      const images = await this.parseChapterImages(body, comicId, epId);
       if (images.length === 0) {
         throw "未解析到圖片（可能需要移動端環境，或章節為 VIP）";
       }
@@ -744,11 +1029,11 @@ class BiliManga extends ComicSource {
       // 只有「清緩存」或「換 URL」能解。
       // 這裡統一加 ?v=<版本>，改一次版本號就等於給全部章節圖換一個 cache key，
       // 老用戶不用手動清緩存也能自動恢復。（真網已驗證：帶查詢參數仍返回同一份 200 AVIF。）
-      const CACHE_BUST = "v=117";
+      const CACHE_BUST = "v=119";
       let busted = [];
       for (let src of images) {
         busted.push(
-          src + (src.indexOf("?") === -1 ? "?" : "&") + CACHE_BUST
+          src.replace(/^[^#]+/, url => url + (url.includes("?") ? "&" : "?") + CACHE_BUST)
         );
       }
       return { images: busted };
@@ -791,19 +1076,21 @@ class BiliManga extends ComicSource {
           // 注意：Dart 側每次用完都會 free 掉這個 JS 回調，
           // 所以每次重試都給一個新的函數對象，避免共享同一個 invokable 被提前釋放。
           onResponse: (buffer) => validate(buffer),
-          onLoadFailed: () => build(i + 1),
+          onLoadFailed: () => i + 1 < profiles.length ? build(i + 1) : null,
         };
       };
       return build(0);
     },
 
     onThumbnailLoad: (url) => {
+      const target = String(url || "").replace(/([?&])venera_bl=119(&|$)/, (m, prefix, suffix) => suffix ? prefix : "").replace(/[?&]$/, "");
       const headers = this.imageHeaderProfiles("https://www.bilimanga.net/")[0];
       return {
         url: IMG_PROXY_TEMPLATE
-          ? IMG_PROXY_TEMPLATE.split("{url}").join(encodeURIComponent(url))
-          : url,
+          ? IMG_PROXY_TEMPLATE.split("{url}").join(encodeURIComponent(target))
+          : target,
         headers: headers,
+        onResponse: (buffer) => BiliManga.validateImageBytes(buffer),
       };
     },
 

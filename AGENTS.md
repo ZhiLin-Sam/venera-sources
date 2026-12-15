@@ -5,7 +5,7 @@
 1. **自有源**：把 EhViewer_CN_SXJ 的站点抓取能力，搬进 Venera 的 `ehentai` 漫画源，
    并用真实页面夹具把「站点改版」变成一次可量化的测试失败，而不是等用户报 bug。
 2. **汇总目录**：镜像多个上游源仓库、按宿主规则去重，发布成一份可直接添加的源清单
-   （`index.json`，当前 60 条）。
+   （`index.json`，当前 80 条）。
 
 > 本地目录名 `venera-ehentai-source` 是历史命名，远端仓库为 **`venera-sources`**（公开仓库，`UNLICENSED`）。
 
@@ -15,12 +15,14 @@
 |---|---|---|
 | `sources/ehentai.js` | **产品本体**：要分发给 Venera 的源脚本 | 可写 |
 | `sources/upstream/` | 上游原始文件，仅作对照基线 | **只读，永不修改** |
-| `fixtures/cn-sxj/` | 从 CN_SXJ 拷贝的真实页面夹具（黄金样本） | **只读，永不手改** |
-| `harness/` | 离线运行时（复刻 Venera 的 JS 桥接） | 可写 |
+| `fixtures/cn-sxj/` | 测试实际引用的 12 份真实页面夹具（黄金样本） | **只读，永不手改** |
+| `harness/` | 离线运行时（复刻 Venera 的 JS 桥接）、生成器与校验工具 | 可写 |
 | `tests/` | 回归测试 | 可写 |
-| `sources/mirror/**` | 上游源仓库的完整镜像（76 个文件） | **只读，永不手改** |
+| `sources/mirror/**` | 去重后入选上游源的原样镜像（79 个文件，**生成物**） | **只读，永不手改** |
 | `index.json` | 汇总清单（**生成物**） | 只经生成器写 |
-| `docs/` | 调研、矩阵、决策记录 | 可写 |
+| `README.md`、`docs/mirror-provenance.md` | 单项源表、来源与去重记录（**生成物**） | 只经生成器写 |
+| `licenses/` | 上游提供的第三方许可/声明原文 | 只读 |
+| `docs/` | 决策与运行记录、自有源维护参考 | 可写 |
 
 ## 2. 硬规则
 
@@ -35,9 +37,11 @@
 5. **不碰上游仓库**：`Ehviewer_CN_SXJ/`、`venera/`、`Venera-Next/` 全部只读。只从它们**拷出**内容。
 6. **不提交**：`node_modules/`、任何抓取到的实时页面、任何凭证/cookie。夹具只收已脱敏的静态样本。
 7. **生成物不许手改**：`index.json` 由 `node harness/build-catalog.js --venera-configs <A> --venera-comic-source <B>`
-   生成；`README.md` 的单项源表由 `node harness/build-readme.js` 生成。清单版本一律以**脚本自身声明**
-   为准（上游清单有 4 处是错的，见 `docs/DECISIONS.md` D12）。
-   `npm test` 会核对 README 与 `index.json` 一致 —— **刷新清单后必须重跑这两个生成器**。
+   生成；`README.md` 由 `node harness/build-readme.js` 生成。清单版本一律以**脚本自身声明**
+   为准（上游清单与实际脚本不一致的历史实例见 `docs/mirror-provenance.md`）。
+   `build-catalog.js` 只镜像最终入选的上游文件，并清掉 `sources/mirror/` 里的过期文件；
+   落选、被覆盖或语义摘除的候选不得手工放回。
+   `npm test` 会核对 README、索引、镜像三者一致 —— **刷新清单后必须重跑这两个生成器**。
 8. 提交信息用 Conventional Commits，正文中文。
 
 ## 3. 验证方式

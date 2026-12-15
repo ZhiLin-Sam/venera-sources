@@ -4,7 +4,9 @@
 均由 `tests/harness.test.js` 自动断言钉住，不靠人工记忆。
 
 > **条目数口径**：本文各条记录的是**当时**的实测状态；当前数字一律以 `index.json` 为准。
-> 2026-10-26 上游刷新后为 **60 条 / 镜像 76 文件**，刷新明细见文末 **D14**。
+> 2026-12-15 刷新并深度清洗后为 **80 条 / 镜像 79 文件 / 夹具 12 份**，见文末 **D15**。
+> D15 同时移除了历史调研文档（冗余策略、CN_SXJ 移植矩阵）、一次性冗余分析脚本与旧订阅流水线；
+> 旧条目里对它们的提及只作决策史料，现存文件与命令以 D15 和 `AGENTS.md` 为准。
 
 ---
 
@@ -372,5 +374,47 @@ L1 里有 **2 组"同版本 + 内容不同"**。我原来的规则"版本相同 
 **口径说明**：D12 当时按"私有仓库"设计；当前该 GitHub 仓库已转为**公开**状态，
 授权状态与再分发口径以 `NOTICE.md` 为准。
 
+## D15 2026-12-15 上游刷新与深度清洗（清单 60→80、镜像 76→79、夹具 33→12）
 
+本次包含两件经用户确认独立推进的工作：先按上游最新提交刷新镜像与清单，再清理仓库中不再需要的文件。
+刷新仍只由生成器写 `index.json`、`sources/mirror/**`、`docs/mirror-provenance.md`、`README.md`；
+清洗后生成器改为**只落盘最终入选的源**，不再保留落选旧版本。
+
+### 上游刷新
+
+| 项 | 刷新前 | 刷新后 |
+|---|---|---|
+| 上游快照 | `venera-configs@a04e055`（2026-10-19）、`venera_comic_source@3349bdd`（2026-10-22） | `venera-configs@a04e055`（未变）、`venera_comic_source@7ad2294`（2026-12-12，前进 16 个提交） |
+| 上游候选 | 76（33 + 43） | **97**（33 + 64；另有 21 个新文件） |
+| 实际镜像文件 | 76（全量候选） | **79**（venera-configs 22 + venera_comic_source 57；只留入选） |
+| 清单条目 | 60（vc 23 + han 36 + 自有 1） | **80**（vc 22 + han 57 + 自有 1） |
+| 去重判定 | 15 组 / 15 个落选 | 16 组 / 16 个落选 |
+| 同版本内容不同的人工覆盖 | 1 处（`comic_walker`） | **2 处**（`comic_walker`、新增 `mh1234`） |
+| 语义冗余摘除 | 1 条（`ikmmh`） | 1 条（`ikmmh`） |
+| 列表版本与脚本不符的纠正 | 3 处 | 3 处（均不变） |
+
+- **新增 20 条**：`lizimh`（栗子漫画 1.2.4）加上 19 个全新 key 的 Mihon 转换源（`relamanhua`、`xkcd`、`bh3`、`manhuashe`、`zazhimi`、`terrahistoricus`、`manhuawu`、`sixmh`、`mh160`、`globalcomix`、`namicomi`、`toomics`、`kuaikanmanhua`、`comicfury`、`comicabc`、`favcomic`、`jisumanhua`、`mikagogo`、`manben`）；第 20 个转换源 `mh1234` 接管的是已有旧条目，不另计新增。
+- **内容更新并升版的 6 个 key**：`baozi` 1.1.7→1.2.2、`bilimanga` 1.1.7→1.2.9、`copy_manga` 1.6.6→1.7.2、`ffppt` 1.0.3→1.0.8、`ikmmh_v2` 3.0.0→3.0.1、`wmanhua` 1.0.1→1.0.3；均在 `venera_comic_source` 侧。`venera-configs` 自 D14 快照无新提交。
+- **`mh1234@1.0.0` 同版本冲突人工判定**：两边版本相同但内容不同。`venera_comic_source` 侧是 2026-11 基于 Keiyoushi `mh1234` 扩展重写的转换源，带 `SPDX-License-Identifier: Apache-2.0`、现行域名 `m.wmh1234.com`、阅读页解析与改版/空结果报错；`venera-configs` 侧是旧实现，仍以 `amh1234.com` 为默认域名并在 `loadEp` 中硬编码图床 `gmh1234.wszwhg.net`。因此 `WINNER_OVERRIDES.mh1234` 登记采用 `venera_comic_source`，不修改任何一方代码。
+- **热辣漫画未强行去重**：新增 `relamanhua`（熱辣漫畫，Mihon 转换）与既有 `hot_manga`（热辣漫画）使用同一站点/API 家族（`2024manga.com` / `manga2026`），属于同站不同 key。用户明确选择**两者均保留**，不写入 `SUPERSEDED_KEYS`，由用户自行选择；两者均进入最终 80 条。
+- **许可证信息更正**：`venera_comic_source` 本轮新增的 20 个转换源在其脚本头带 Apache-2.0 SPDX 标识，上游 README 与 docs 声明其许可并附全文。仓库新增 `licenses/Apache-2.0.txt`（上游提供的全文原文）及上游提供的 `licenses/CxC-third-party-notices.txt`；`NOTICE.md` 与生成物 `docs/mirror-provenance.md` 已改为"混合许可、其余未声明"的准确口径。`package.json` 的 `UNLICENSED` 只表示自有部分不给额外许可。
+
+### 仓库清洗（用户确认的"深度精简"）
+
+- **镜像只留入选文件**：`harness/build-catalog.js` 改为先在内存评估全部候选、通过冲突检查后再复制最终胜者；`sources/mirror/` 作为生成目录整体重建。最终 18 个未入选的旧版/重复版/语义摘除项不再落盘（较全量方案少约 0.51 MB）；锁定的上游候选共 97 个，入选 79 个加自有 `ehentai.js` 1 个，清单 80 条。生成失败（例如未登记同版本冲突）时不再先写坏镜像。新增测试核对 `sources/mirror` 文件集合与 `index.json` 的引用完全一致。
+- **删除旧订阅流水线**：私有仓时代遗留的 `subscription/index.json`（只含 `url` 的第二份清单，README 从未使用）、`harness/build-subscription.js`、`harness/verify-subscription.js`、`harness/serve.js`、`package.json` 的 `serve` / `verify:sub` 脚本及对应一致性测试一并移除。现在只维护一份正式订阅清单。
+- **夹具只留实际使用的 12 份**：删除 21 个没有任何测试读取/断言的页面样本（约 2.13 MB），保留 10 个列表变体 + `EmptyGalleryList.html` + `GalleryDetail.html`。`harness/fixtures.js` 删除对应的死 `EXPECTED` 登记；`tests/harness.test.js` 改为断言 12 份齐全。历史资料中关于 33 份及 21 份无保护的记录仍保留在本文旧条目中。
+- **删除历史调研与一次性工具**：移除 `docs/redundancy-strategy.md`（约 56 KB）、`docs/research/cn-sxj-porting-matrix.md`（约 71 KB）及仅服务冗余调研的 `harness/analyze-redundancy.js`。保留仍有维护价值的 `docs/research/vnext-runtime-api.md`（宿主 API 参考）、`docs/DECISIONS.md`（本决策日志）、`docs/endpoint-measurement.md`（CDN 发布 SOP）、`harness/measure-endpoints.js` 与全部运行时/生成/测试实际引用的模块。
+- **移走过期交接**：工作区原有一份未跟踪的 `HANDOVER.md`（2026-10-07，仍写私有仓、56 条、51 项测试等已过时信息），从未入库；已移出仓库并备份到本次会话目录。
+- **生成器小修**：`harness/build-readme.js` 同步远端 README 的三段独立代码块格式并加全文一致性断言，避免再次生成时覆盖远端排版；`tests/source-repo.test.js` 用全文比对接管原先只比对表格的缺口。
+- **备份与可回滚**：47 个被移出工作树的文件（共 2,827,470 字节：18 镜像、21 夹具、2 文档、4 harness、旧清单、交接）均先移入 `tmp/20261215-205302-ba1006c7/removed-backup/` 并写明相对路径、字节数、SHA-256（`MANIFEST.json`），未重写 git 历史。
+- **规模变化**：刷新并清洗前 143 个跟踪文件 / 5,650,195 字节；清洗后 **120 个文件 / 3,345,350 字节**（不含 `.git`、`node_modules`），文件数 −23，工作树体积约 −40.8%。
+
+### 校验（本轮实测）
+
+- `npm test` → **52/52 通过**（`node --test`，约 2.0 s）；覆盖元数据、宿主加载、ES2022 守卫、README 全文、索引与镜像一一对应、12 份夹具与 11 个列表/空列表解析断言。
+- `npm run audit` → `fixtures: 12   parse 断言: 11   仅结构断言: 1   无保护: 0`（清洗前为 33 份、21 份无保护）。
+- `node harness/validate-sources.js sources/mirror/venera-configs` → 22 个，加载失败 0 / 阻断 0 / 告警 1（既有的 `hitomi.js` ES2023 `toReversed()`）。
+- `node harness/validate-sources.js sources/mirror/venera_comic_source` → 57 个，加载失败 0 / 阻断 0 / 告警 4：`comicfury`、`favcomic`、`manhuawu`、`sixmh` 被静态扫描误报"全局 `document`"，实际只是脚本自己的 `async document(route, parse)` 方法及 `this.document(...)` 调用，不是宿主全局访问；均非阻断项，未修改上游原文。
+- 两个生成器重跑结果稳定；自有源 `sources/ehentai.js` 未改动，与基线/上游 `ehentai.js` 1.2.0 行尾规范化后字节一致。在线 CDN 刷新与复核记录见 `docs/endpoint-measurement.md`。
 

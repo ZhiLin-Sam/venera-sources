@@ -1,37 +1,41 @@
 # 来源与授权状态（必须读）
 
-本仓库涉及**四方**代码，授权状态各不相同，其中**两项尚未解决**。
-当前仓库为**公开仓库**（GitHub public）、`package.json` 标记 `UNLICENSED`：
-本仓库**不授予任何许可**；镜像文件的再分发状态见 §3。
+本仓库同时包含自有代码、自有源与第三方上游镜像。`package.json` 的 `UNLICENSED`
+表示本仓库自有部分不授予额外许可，不改变第三方组件各自的许可状态。
 
-## 1. 本仓库自有代码（`harness/`、`tests/`、`docs/`）
+## 1. 本仓库自有代码
 
-作者自有（`harness/` 与 `tests/` 为原创；`docs/research/` 为调研产物）。
+`harness/`、`tests/`、`docs/` 为本仓库原创或整理的维护代码与记录。
+`licenses/` 不是自有代码，只是上游提供文件的原文副本。
 
 ## 2. 自有源 `sources/ehentai.js`
 
-- 基线来源：`https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/ehentai.js`
-- 版本：`1.2.0`，`minAppVersion 1.5.3`；基线抓取 2026-10-05，2026-10-26 复核上游未变（字节一致）
-- 固定副本另存于 `sources/upstream/ehentai.js`（只读，作 `git diff` 对照基线）
-- **授权状态：未声明。** 已核实 `venera-app/venera-configs`：
-  - `README.md` 通篇未提许可证；
-  - `LICENSE` 路径返回 **HTTP 404**（仓库内没有许可证文件）；
-  - 按默认著作权规则，「无许可证」= **保留所有权利**，不等于可以自由再分发。
+- 基线来源：<https://github.com/venera-app/venera-configs/blob/main/ehentai.js>
+- 版本：`1.2.0`，`minAppVersion 1.5.3`；2026-10-05 取基线，2026-12-15 复核上游 `a04e055` 仍未改（字节一致）。
+- 固定对照基线：`sources/upstream/ehentai.js`（只读，供 `git diff` 使用）。
+- **授权状态：上游未声明许可证。** `venera-app/venera-configs` 没有 `LICENSE` 文件，README 也未授予许可；
+  按默认著作权规则为保留所有权利。本仓库的自有源是在其基础上的衍生作品，可再分发性继承同一未决问题。
 
-因此该文件（以及在其基础上优化的版本）是**衍生作品**，可再分发性继承同一未决问题。
+## 3. 第三方镜像 `sources/mirror/**`（2026-12-15 刷新：79 个文件）
 
-## 3. ⚠️ 镜像的两个上游源仓库（`sources/mirror/**`，共 76 个文件）
-
-| 目录 | 上游仓库 | 文件数 | 许可证 |
+| 上游仓库 | 上游条目数 | 本仓入选镜像 | 授权状态 |
 |---|---|---|---|
-| `sources/mirror/venera-configs/` | `venera-app/venera-configs` | 33 | **无**（仓库内无 `LICENSE`，返回 404） |
-| `sources/mirror/venera_comic_source/` | `handahao666-boop/venera_comic_source` | 43 | **无**（GitHub API `license` 字段为 `null`） |
+| `venera-app/venera-configs` | 33 | 22 | **未声明**（上游无 `LICENSE`） |
+| `handahao666-boop/venera_comic_source` | 64 | 57 | **混合**：20 个 Mihon 转换源为 Apache-2.0，其余 37 个未单独声明 |
 
-- 两个上游都是**完整原样镜像**，未做任何修改（仅文件名→路径分层，避免同名覆盖）。
-- 两者**都没有声明任何许可证** → 默认保留所有权利；本仓库是其公开镜像，再分发责任由本仓承担。
-- `index.json` 是从这些镜像生成的清单（**60 条**，15 组重复 key / 15 个落选文件 已按宿主规则去重）。
-- 逐条来源与去重决策见 `docs/mirror-provenance.md`（生成物）。
-- 2026-10-26 刷新：镜像 76 文件 / 清单 60 条；上游 `ehentai.js` 自基线未改（字节一致）。
-  详见 `docs/DECISIONS.md` D14。
+- 两个上游各自分层存放、互不覆盖；镜像文件保持上游原文，仅把 CRLF/LF 行尾统一为 LF（不修改代码）。
+  生成器只保留最终入选清单的文件：落选、被覆盖及语义摘除的候选不落盘，部分重复旧版本不再随仓库分发。
+- `venera_comic_source` 的 20 个 Mihon 转换源（基于 Keiyoushi 贡献者的扩展）在脚本头部保留了
+  `SPDX-License-Identifier: Apache-2.0` 与固定上游源码链接；上游提供的许可证全文原样保存在
+  `licenses/Apache-2.0.txt`（来自上游 `docs/Mihon转换源Apache-2.0许可.txt`）。
+- 上游提供的 CxC 第三方组件许可声明原样保存在 `licenses/CxC-third-party-notices.txt`
+  （来自上游 `docs/CxC第三方许可.txt`）。
+- 除上述明确标注的部分外，两个上游均未声明许可证 → 默认保留所有权利。
+  本仓库只镜像入选文件，公开再分发责任由本仓承担；若权利人提出异议，将立即删除对应文件并从清单摘除。
+- `index.json` 是由自有源、入选镜像及其脚本自身声明的版本生成的清单（**80 条**）；
+  逐项来源、去重与人工覆盖记录见生成物 `docs/mirror-provenance.md`，历史刷新见 `docs/DECISIONS.md` D14–D15。
 
-**承诺：收到任何权利人异议，立即删除对应文件并从 `index.json` 移除该条目。**
+## 4. 测试夹具 `fixtures/cn-sxj/`（12 个文件）
+
+- 来源：`xiaojieonly/Ehviewer_CN_SXJ` 的公开解析器测试资源（GPL-3.0）。
+- 仅保留当前测试实际引用的 12 份脱敏静态页面样本，用作离线回归夹具；不包含实时抓取页面、cookie 或 token。

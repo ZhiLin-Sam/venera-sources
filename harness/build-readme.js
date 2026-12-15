@@ -2,7 +2,7 @@
 /**
  * README 生成器：从 `index.json` 生成极简主页（整仓订阅链接 + 逐源单项地址）。
  *
- * 为什么 README 也要生成：逐源地址清单是 **60 行的生成物**，手写必然在
+ * 为什么 README 也要生成：逐源地址清单是随清单增长的**生成物**，手写必然在
  * 下次汇总（`build-catalog.js`）后悄悄过期。`tests/source-repo.test.js` 会核对
  * README 的单项源表与 `index.json` 一致，两者不同步会直接测试失败。
  *
@@ -36,7 +36,11 @@ function build(entries) {
 
 \`\`\`text
 https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/index.json
+\`\`\`
+\`\`\`text
 https://gcore.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/index.json
+\`\`\`
+\`\`\`text
 https://fastly.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/index.json
 \`\`\`
 

@@ -61,11 +61,11 @@ test('桥接：getElementById 可用；dispose 可重复调用', () => {
   doc.dispose();
 });
 
-test('夹具：33 个文件齐全', () => {
+test('夹具：实际使用的 12 个文件齐全', () => {
   const files = listFixtures();
-  assert.equal(files.length, 33, `expect 33 fixtures, got ${files.length}`);
+  assert.equal(files.length, 12, `expect 12 fixtures, got ${files.length}`);
   assert.ok(files.includes('GalleryDetail.html'));
-  assert.ok(files.includes('GalleryPageApiParserTest.json'));
+  assert.ok(files.includes('EmptyGalleryList.html'));
 });
 
 test('夹具结构：10 个列表变体各含 25 个承载画廊链接的条目', () => {

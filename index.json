@@ -30,14 +30,21 @@
   {
     "key": "baozi",
     "name": "包子漫画",
-    "version": "1.1.7",
+    "version": "1.2.2",
     "fileName": "sources/mirror/venera_comic_source/baozi.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "bh3",
+    "name": "《崩坏3》IP站",
+    "version": "1.0.2",
+    "fileName": "sources/mirror/venera_comic_source/bh3.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "bilimanga",
     "name": "嗶哩漫畫",
-    "version": "1.1.7",
+    "version": "1.2.9",
     "fileName": "sources/mirror/venera_comic_source/bilimanga.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
@@ -56,6 +63,20 @@
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
+    "key": "comicabc",
+    "name": "無限動漫",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/comicabc.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "comicfury",
+    "name": "Comic Fury 中文",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/comicfury.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "comick",
     "name": "comick",
     "version": "1.2.0",
@@ -65,7 +86,7 @@
   {
     "key": "copy_manga",
     "name": "拷贝漫画",
-    "version": "1.6.6",
+    "version": "1.7.2",
     "fileName": "sources/mirror/venera_comic_source/copy_manga.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
@@ -112,10 +133,24 @@
     "description": "本仓库维护（夹具驱动回归测试保护）；当前基于 venera-configs ehentai.js 1.2.0"
   },
   {
+    "key": "favcomic",
+    "name": "喜漫漫画",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/favcomic.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "ffppt",
     "name": "飞翔漫画",
-    "version": "1.0.3",
+    "version": "1.0.8",
     "fileName": "sources/mirror/venera_comic_source/ffppt.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "globalcomix",
+    "name": "GlobalComix 中文",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/globalcomix.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
@@ -170,7 +205,7 @@
   {
     "key": "ikmmh_v2",
     "name": "爱看漫",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "fileName": "sources/mirror/venera_comic_source/ikmmh_v2.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
@@ -180,6 +215,13 @@
     "version": "1.0.0",
     "fileName": "sources/mirror/venera-configs/jcomic.js",
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "jisumanhua",
+    "name": "极速漫画",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/jisumanhua.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "jm",
@@ -203,6 +245,13 @@
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
   },
   {
+    "key": "kuaikanmanhua",
+    "name": "快看漫画",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/kuaikanmanhua.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "laimanhua_split",
     "name": "来漫画（分流）",
     "version": "1.2.1",
@@ -215,6 +264,20 @@
     "version": "1.2.0",
     "fileName": "sources/mirror/venera-configs/lanraragi.js",
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "lizimh",
+    "name": "栗子漫画",
+    "version": "1.2.4",
+    "fileName": "sources/mirror/venera_comic_source/lizimh.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "manben",
+    "name": "漫本",
+    "version": "1.0.1",
+    "fileName": "sources/mirror/venera_comic_source/manben.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "manga51",
@@ -245,10 +308,24 @@
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
+    "key": "manhuashe",
+    "name": "漫画社",
+    "version": "1.0.2",
+    "fileName": "sources/mirror/venera_comic_source/manhuashe.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "manhuauo_banana_v2",
     "name": "香蕉漫画",
     "version": "1.0.3",
     "fileName": "sources/mirror/venera_comic_source/manhuauo_fixed_v2.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "manhuawu",
+    "name": "漫画屋",
+    "version": "1.0.1",
+    "fileName": "sources/mirror/venera_comic_source/manhuawu.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
@@ -269,8 +346,15 @@
     "key": "mh1234",
     "name": "漫画1234",
     "version": "1.0.0",
-    "fileName": "sources/mirror/venera-configs/mh1234.js",
-    "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+    "fileName": "sources/mirror/venera_comic_source/mh1234.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "mh160",
+    "name": "漫画160",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/mh160.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "mh18",
@@ -284,6 +368,13 @@
     "name": "4399漫画网",
     "version": "1.0.3",
     "fileName": "sources/mirror/venera_comic_source/mh4399.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "mikagogo",
+    "name": "米卡插画",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/mikagogo.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
@@ -306,6 +397,13 @@
     "version": "1.1.0",
     "fileName": "sources/mirror/venera-configs/mycomic.js",
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "namicomi",
+    "name": "NamiComi 中文",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/namicomi.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "nhentai",
@@ -343,6 +441,13 @@
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
+    "key": "relamanhua",
+    "name": "熱辣漫畫",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/relamanhua.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "rumanhua_fixed_v15",
     "name": "如漫画",
     "version": "1.2.8",
@@ -364,10 +469,31 @@
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
+    "key": "sixmh",
+    "name": "六漫画",
+    "version": "1.0.1",
+    "fileName": "sources/mirror/venera_comic_source/sixmh.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
     "key": "sunday_webry",
     "name": "サンデーうぇぶり",
     "version": "1.0.0",
     "fileName": "sources/mirror/venera_comic_source/sunday_webry.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "terrahistoricus",
+    "name": "泰拉记事社",
+    "version": "1.0.1",
+    "fileName": "sources/mirror/venera_comic_source/terrahistoricus.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "toomics",
+    "name": "Toomics 玩漫（繁中）",
+    "version": "1.0.0",
+    "fileName": "sources/mirror/venera_comic_source/toomics.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
@@ -387,7 +513,7 @@
   {
     "key": "wmanhua",
     "name": "W漫画",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "fileName": "sources/mirror/venera_comic_source/wmanhua.js",
     "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
@@ -397,6 +523,13 @@
     "version": "1.0.6",
     "fileName": "sources/mirror/venera-configs/wnacg.js",
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "xkcd",
+    "name": "xkcd 中文",
+    "version": "1.0.2",
+    "fileName": "sources/mirror/venera_comic_source/xkcd.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "ykmh",
@@ -411,6 +544,13 @@
     "version": "1.0.2",
     "fileName": "sources/mirror/venera-configs/zaimanhua.js",
     "description": "镜像自 venera-configs（上游内容原样；行尾经 Git 规范化）"
+  },
+  {
+    "key": "zazhimi",
+    "name": "杂志迷",
+    "version": "1.0.2",
+    "fileName": "sources/mirror/venera_comic_source/zazhimi.js",
+    "description": "镜像自 venera_comic_source（上游内容原样；行尾经 Git 规范化）"
   },
   {
     "key": "zerobyw33",
