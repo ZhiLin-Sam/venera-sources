@@ -69,6 +69,15 @@
    索引 19,913 B、与本地 `index.json` 字节一致，80 个源全部 HTTP 200 且与提交版本一致。
    本次 **`gcore.jsdelivr.net@main` 在多次 purge 与数分钟等待后仍命中旧 60 条索引**（`age` 持续增长、`etag` 为旧值）；
    旧索引仍可解析但不会列出新增的 20 个源，需要新清单时优先用主域名、fastly 或不可变 SHA 地址。
+   **2026-12-29 复测（结构仍 80 条 / 79 镜像；仅 `bilimanga` 1.2.9→1.3.1、`lizimh` 1.2.4→1.2.5）**：
+   推送 `04a1044` 后立即探测，`raw.githubusercontent.com`、不可变引用
+   `cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@04a1044/index.json` 与 `fastly.jsdelivr.net@main` 已是新版本；
+   `cdn.jsdelivr.net@main` 与 `gcore.jsdelivr.net@main` 仍返回旧索引/旧脚本。按 SOP 对 `@main/index.json` 与
+   两份变更脚本逐条 purge（`lizimh.js` 首次遇到临时 `error code: 525`，重试后同样 `finished`、`CF/FY: true`）。
+   数秒后复查：**`cdn.jsdelivr.net@main` 与 `fastly.jsdelivr.net@main` 的索引均与本地 `index.json` 字节一致，
+   逐项抓取全部 80 个源并核对内容 80/80 通过**；`@04a1044` 不可变引用与 raw main 也各为 80/80。
+   `gcore.jsdelivr.net@main` 当时仍返回旧索引（`bilimanga=1.2.9`、`lizimh=1.2.4`）和旧版 `bilimanga.js`（1.2.9），
+   仅 `lizimh.js` 已见 1.2.5；gcore 的滞后与 D15 记录一致，新版本请优先用主域名、fastly 或不可变 SHA。
 3. DNS 同时返回 IPv6（如 `2a04:4e42::`、`2606:50c0::`）。若设备优先 IPv6 而该路径不通，
    可能表现为"偶发很慢"；这是设备/网络侧问题，与本仓无关。
 4. 本表不含 Gitee —— 它需要**另建仓库**（与"不新建仓库"的决定冲突）且对 NSFW 内容有审核下架风险。
