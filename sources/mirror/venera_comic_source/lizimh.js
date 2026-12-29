@@ -2,25 +2,26 @@
 /** @type {import('./_venera_.js')} */
 
 /**
- * 栗子漫画 (lizimh) 源 v1.2.4（基于 Walter498 原源及 2.33.30 修复版）
+ * 栗子漫画 (lizimh) 源 v1.2.5（基于 Walter498 原源及 2.33.30 修复版）
  * API requests use the official path + Unix timestamp signature.
  * Public metadata endpoints do not need an account token. Chapter v3 uses
- * the user's authToken and remains subject to server account restrictions.
+ * the user's official session and remains subject to server account restrictions.
  */
 
 class Lizimh extends ComicSource {
     constructor() { super(); this.installRepair(); }
     name = "栗子漫画";
     key = "lizimh";
-    version = "1.2.4";
+    version = "1.2.5";
     minAppVersion = "1.2.2";
     url = "https://raw.githubusercontent.com/handahao666-boop/venera_comic_source/main/lizimh.js";
 
     // v2.32.0：回到最保守的寫法（App 的 QuickJS 引擎對 class 靜態 getter /
     // 複雜靜態欄位支援不佳，會導致整個源 init 失敗）。
     // 原应用公开 TXT 配置当前只下发此 HTTPS 入口。保留旧字段，候选去重。
-    static api = "https://mh.lizimh.net";
-    static apiFallback = "https://mh.lizimh.net";
+    static accountOrigin = "https://mh.lizimh.net";
+    static api = Lizimh.accountOrigin;
+    static apiFallback = Lizimh.accountOrigin;
     static _useFallback = false;
     static _discoveryFlight = null;
     static _discoveryRetryAt = 0;
@@ -33,6 +34,87 @@ class Lizimh extends ComicSource {
             "Accept": "application/json",
             "User-Agent": "Dart/3.5 (dart:io)",
         }, extra || {});
+    }
+
+    _loginPending = false;
+    _loginEpoch = 0;
+
+    account = {
+        login: (email, password) => this.loginOfficialAccount(email, password),
+        logout: () => this.logoutOfficialAccount(),
+    };
+
+    normalizeOfficialToken(value) {
+        return typeof value === "string" ? value.trim().replace(/^jwt:\s*/i, "").replace(/^Bearer\s+/i, "").trim() : "";
+    }
+
+    officialToken() {
+        return this.normalizeOfficialToken(this.loadData("officialSession_v1")?.token) ||
+            this.normalizeOfficialToken(this.loadSetting("authToken"));
+    }
+
+    updateOfficialCredential(token) {
+        if (this._officialCredential === token) return;
+        for (const id of new Set([...Object.keys(this._officialCache), ...Object.keys(this._officialFlights)])) {
+            this._officialEpoch[id] = (this._officialEpoch[id] || 0) + 1;
+        }
+        this._officialCache = {};
+        this._officialAt = {};
+        this._officialFlights = {};
+        this._officialFailure = {};
+        this._officialCredential = token;
+    }
+
+    async loginOfficialAccount(email, password) {
+        email = String(email || "").trim();
+        const pwd = String(password || "").trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !pwd) {
+            throw new Error("请输入栗子漫画账号的邮箱和密码");
+        }
+        if (this._loginPending) throw new Error("正在登录，请稍候");
+
+        const epoch = this._loginEpoch;
+        this._loginPending = true;
+        try {
+            const url = Lizimh.accountOrigin + Lizimh.signedPath("/app/api/user/login");
+            // Venera's dart:io transport omits request and response bodies from its logs.
+            const headers = Lizimh.apiHeaders({"Content-Type": "application/json", "http_client": "dart:io", "cache-time": "no"});
+            let response;
+            try {
+                response = await this.diagnosticTimeout(Network.sendRequest("POST", url, headers,
+                    JSON.stringify({email, pwd}), {maskDataInLog: true}), 15000);
+            } catch (_) {
+                throw new Error("栗子登录接口连接失败，请检查网络后重试");
+            }
+            if (epoch !== this._loginEpoch) throw new Error("登录状态已变化，请重新登录");
+            let payload;
+            try { payload = JSON.parse(response.body); } catch (_) {}
+            const status = Number(response?.status) || 0, code = Number(payload?.code);
+            if (status === 429 || code === 429) throw new Error("登录请求过于频繁，请稍后重试");
+            if (status >= 500) throw new Error("栗子登录服务暂不可用（HTTP " + status + "）");
+            if (status < 200 || status >= 300 || ![200, 201].includes(code)) {
+                throw new Error("登录失败，请确认邮箱、密码和账号状态");
+            }
+            const token = this.normalizeOfficialToken(payload?.data?.token);
+            if (!/^\S+$/.test(token)) throw new Error("登录接口未返回有效凭证");
+            this.saveData("officialSession_v1", {token});
+            this.updateOfficialCredential(token);
+            return true;
+        } finally {
+            this._loginPending = false;
+        }
+    }
+
+    logoutOfficialAccount() {
+        this._loginEpoch++;
+        const settings = this.loadData("settings");
+        if (settings && Object.prototype.hasOwnProperty.call(settings, "authToken")) {
+            const next = Object.assign({}, settings);
+            delete next.authToken;
+            this.saveData("settings", next);
+        }
+        this.deleteData("officialSession_v1");
+        this.updateOfficialCredential("");
     }
 
     static signedPath(target, timestamp) {
@@ -147,7 +229,7 @@ class Lizimh extends ComicSource {
             title: "官方登录凭证 (JWT，选填)",
             type: "input",
             default: "",
-            description: "贴上栗子官方 App 的 authorization 值（抓包取得）。填了之后，章节图片会使用官方顺序（解决个别章节图片乱序），不填则用文件名顺序。",
+            description: "也可在漫画源页面使用栗子漫画账号登录。此处兼容已持有的官方 JWT 凭证。",
         },
         maxPages: {
             title: "单章最大页数 (探测上限)",
@@ -614,13 +696,8 @@ class Lizimh extends ComicSource {
             // already unwrapped it, so wrap it back.
             return JSON.stringify({ code: 201, data: await Lizimh.getJson(path) });
         }
-        let token = "";
-        try { token = String(this.loadSetting("authToken") || "").trim(); } catch (e) {}
-        token = token.replace(/^jwt:\s*/i, "").replace(/^Bearer\s+/i, "").trim();
-        // Writes always try the primary host first; the fallback host's DNS
-        // has been dead, and a stale _useFallback flag used to send every POST
-        // straight at it.
-        const bases = [Lizimh.api, Lizimh.apiFallback].filter((v, i, a) => a.indexOf(v) === i);
+        const token = this.officialToken();
+        const bases = token ? [Lizimh.accountOrigin] : [...new Set([Lizimh.api, Lizimh.apiFallback])];
         let last = "請求失敗";
         for (const base of bases) {
             try {
@@ -642,6 +719,7 @@ class Lizimh extends ComicSource {
                         base + Lizimh.signedPath(path),
                         Object.assign({}, headers, extraHeaders || {}),
                         data,
+                        {maskHeadersInLog: ["authorization", "Authorization"]},
                     ),
                     new Promise((resolve) => setTimeout(
                         () => resolve({ status: 0, body: "" }), 15000)),
@@ -3653,7 +3731,6 @@ class LiziChapterMetadata {
                 return { url: next, headers: { "User-Agent": "Mozilla/5.0", "Referer": "https://www.lizimh.com/" } };
             } };
         };
-        this.settings.authToken.description = "选填本人有效的官方登录凭证。带后缀文件名的新章节需服务器返回真实图片清单；仍受账号阅读权限限制。API 当前使用 HTTP，请知悉凭证传输方式。";
         this.settings.clearRepairCaches = { title: "清理阅读缓存", type: "callback", buttonText: "清理后重新加载", callback: () => {
             this.clearRepairCaches(); UI.showMessage("阅读缓存已清理，请重新打开作品目录和章节。");
         } };
@@ -3913,26 +3990,23 @@ class LiziChapterMetadata {
     proto.officialPics = async function (chapterId) {
         chapterId = String(chapterId || "");
         if (!/^\d{1,20}$/.test(chapterId)) return null;
-        let token = String(this.loadSetting("authToken") || "").replace(/^jwt:\s*/i, "").replace(/^Bearer\s+/i, "").trim();
-        if (!token) { this._officialFailure[chapterId] = "此章节需要服务器返回真实图片清单；未填写本人有效的官方登录凭证。"; return null; }
-        if (this._officialCredential !== token) {
-            for (const id of new Set([...Object.keys(this._officialCache), ...Object.keys(this._officialFlights)])) this._officialEpoch[id] = (this._officialEpoch[id] || 0) + 1;
-            this._officialCache = {}; this._officialAt = {}; this._officialFlights = {}; this._officialCredential = token;
-        }
-        const credential = token;
+        const credential = this.officialToken();
+        this.updateOfficialCredential(credential);
+        if (!credential) { this._officialFailure[chapterId] = "此章节需要官方图片清单，请先登录栗子漫画账号。"; return null; }
         if (validArray(this._officialCache[chapterId]) && Date.now() - (this._officialAt[chapterId] || 0) < ttl) return this.officialImageUrls(this._officialCache[chapterId]);
         if (this._officialFlights[chapterId]) return this._officialFlights[chapterId];
         const epoch = this._officialEpoch[chapterId] || 0;
         const pending = (async () => {
-            const base = Lizimh._useFallback ? Lizimh.apiFallback : Lizimh.api;
             let response;
-            try { response = await Network.get(base + Lizimh.signedPath("/app/api/chapter/v3/" + chapterId), Lizimh.apiHeaders({ authorization: credential })); }
-            catch (_) { this._officialFailure[chapterId] = "官方图片清单连接失败，请稍后重试。"; return null; }
-            if (response.status === 401 || response.status === 403) { this._officialFailure[chapterId] = "官方图片清单 HTTP " + response.status + "：请在官方 App 确认账号可阅读该章并更新本人凭证。"; return null; }
+            try { response = await Network.sendRequest("GET", Lizimh.accountOrigin + Lizimh.signedPath("/app/api/chapter/v3/" + chapterId),
+                Lizimh.apiHeaders({authorization: credential}), null, {maskHeadersInLog: ["authorization", "Authorization"]}); }
+            catch (_) {}
+            if ((this._officialEpoch[chapterId] || 0) !== epoch || this._officialCredential !== credential) throw new Error("栗子：凭证或阅读缓存已变化，请重新打开章节。");
+            if (!response) { this._officialFailure[chapterId] = "官方图片清单连接失败，请稍后重试。"; return null; }
+            if (response.status === 401 || response.status === 403) { this._officialFailure[chapterId] = "官方图片清单 HTTP " + response.status + "：请重新登录，并在官方 App 确认账号可阅读该章。"; return null; }
             let payload; try { payload = JSON.parse(response.body); } catch (_) {}
             const pics = payload && payload.data && payload.data.pics;
             if (response.status !== 200 || !validArray(pics)) { this._officialFailure[chapterId] = "官方接口未返回有效的完整图片清单（HTTP " + response.status + "）。"; return null; }
-            if ((this._officialEpoch[chapterId] || 0) !== epoch || this._officialCredential !== credential) throw new Error("栗子：凭证或阅读缓存已变化，请重新打开章节。");
             this._officialCache[chapterId] = pics.map(value => this.officialImagePath(value)); this._officialAt[chapterId] = Date.now();
             delete this._officialFailure[chapterId]; return this.officialImageUrls(pics);
         })();
@@ -4200,7 +4274,7 @@ class LiziChapterMetadata {
         previousInstall.call(this);
         this._boundaryV4 = {};
         this._boundaryFlights = {};
-        this._nativeV23330 = { version: "1.2.4", responseContract: "ArrayBuffer" };
+        this._nativeV23330 = { version: this.version, responseContract: "ArrayBuffer" };
         const config = this.imageLoadingConfig;
         const loading = (key, kind) => {
             const value = config.call(this, key);

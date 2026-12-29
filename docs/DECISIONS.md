@@ -4,7 +4,8 @@
 均由 `tests/harness.test.js` 自动断言钉住，不靠人工记忆。
 
 > **条目数口径**：本文各条记录的是**当时**的实测状态；当前数字一律以 `index.json` 为准。
-> 2026-12-15 刷新并深度清洗后为 **80 条 / 镜像 79 文件 / 夹具 12 份**，见文末 **D15**。
+> 2026-12-15 刷新并深度清洗后为 **80 条 / 镜像 79 文件 / 夹具 12 份**，见文末 **D15**；
+> 2026-12-29 再次刷新仍为 **80 条 / 镜像 79 文件 / 夹具 12 份**，仅两个上游源升版，见 **D16**。
 > D15 同时移除了历史调研文档（冗余策略、CN_SXJ 移植矩阵）、一次性冗余分析脚本与旧订阅流水线；
 > 旧条目里对它们的提及只作决策史料，现存文件与命令以 D15 和 `AGENTS.md` 为准。
 
@@ -417,3 +418,25 @@ L1 里有 **2 组"同版本 + 内容不同"**。我原来的规则"版本相同 
 - `node harness/validate-sources.js sources/mirror/venera-configs` → 22 个，加载失败 0 / 阻断 0 / 告警 1（既有的 `hitomi.js` ES2023 `toReversed()`）。
 - `node harness/validate-sources.js sources/mirror/venera_comic_source` → 57 个，加载失败 0 / 阻断 0 / 告警 4：`comicfury`、`favcomic`、`manhuawu`、`sixmh` 被静态扫描误报"全局 `document`"，实际只是脚本自己的 `async document(route, parse)` 方法及 `this.document(...)` 调用，不是宿主全局访问；均非阻断项，未修改上游原文。
 - 两个生成器重跑结果稳定；自有源 `sources/ehentai.js` 未改动，与基线/上游 `ehentai.js` 1.2.0 行尾规范化后字节一致。在线 CDN 刷新与复核记录见 `docs/endpoint-measurement.md`。
+
+## D16 2026-12-29 上游刷新（结构不变：80 条 / 79 镜像，更新 2 个源）
+
+上游 `venera-configs` 仍为 `a04e055`（2026-10-19，未变）；`venera_comic_source` 从
+`7ad2294`（2026-12-12）前进 2 个提交到 **`51678d6`**（2026-12-22）。继续只由
+`build-catalog.js` / `build-readme.js` 写生成物，继承 D15 的"只镜像入选文件、统一 LF"规则。
+
+| 变更 key | 版本 | 上游提交 | 内容 |
+|---|---|---|---|
+| `bilimanga`（嗶哩漫畫） | 1.2.9→**1.3.1** | `b9490ce`（2026-12-17） | 修复部分章节只收到桌面端提示页而整章无图：章节请求声明 `Accept-Encoding: gzip`；响应不完整或仅桌面提示时在支持的新版宿主重试一次 `dart:io`；排序规则兼容带引号/变量形式的 `Math.floor` 访问 |
+| `lizimh`（栗子漫画） | 1.2.4→**1.2.5** | `51678d6`（2026-12-22） | 源设置新增邮箱登录/退出入口，兼容原有手动凭证；登录态优先使用新会话并在账号变更时清理缓存与旧凭证（许可/署名沿用 D15） |
+
+- 上游新增的只是上述两份脚本修改、索引/README 与两份更新日志；本仓镜像只取入选脚本，不复制上游文档。两仓候选仍 **97**（33+64），实际镜像仍 **79**（vc 22 + han 57），清单仍 **80**（vc 22 + han 57 + 自有 1）；夹具仍 12 份。
+- 去重判定仍 16 组 / 16 落选；人工覆盖仍 2 处（`comic_walker`、`mh1234`）；语义摘除仍 1 条（`ikmmh`）；版本纠正仍 3 处。无新冲突、无新增或删除源，`hot_manga` 与 `relamanhua` 均继续保留。
+- 实际变更的仓库文件：`sources/mirror/venera_comic_source/bilimanga.js`、`sources/mirror/venera_comic_source/lizimh.js`（与各自上游 `51678d6` 原文行尾统一后一致），及生成物 `index.json`、`README.md`；本日志随后记录。其余镜像与自有 `sources/ehentai.js` 未变。
+
+**校验（本轮实测）**：
+
+- `npm test` → **52/52 通过**（约 2.1 s）；README 全文、索引与 79 个镜像集合一致性测试均绿。
+- `npm run audit` → `fixtures: 12   parse 断言: 11   仅结构断言: 1   无保护: 0`。
+- `validate-sources.js`：`venera-configs` 22 个、`venera_comic_source` 57 个，两边均加载失败 0 / 阻断 0；告警仍为既有 hitomi ES2023（1 条）及 D15 已核实的四个 `document()` 方法名误报（4 条），本轮无新增告警。
+- 在线 CDN 发布及复核结果见 `docs/endpoint-measurement.md` 的 2026-12-29 记录。

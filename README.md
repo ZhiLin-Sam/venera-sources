@@ -33,7 +33,7 @@ CDN 有缓存，推送后可能延迟；刷新方法见 [docs/endpoint-measureme
 | 百合会 | `baihehui` | 1.0.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/baihehui.js |
 | 包子漫画 | `baozi` | 1.2.2 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/baozi.js |
 | 《崩坏3》IP站 | `bh3` | 1.0.2 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/bh3.js |
-| 嗶哩漫畫 | `bilimanga` | 1.2.9 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/bilimanga.js |
+| 嗶哩漫畫 | `bilimanga` | 1.3.1 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/bilimanga.js |
 | CCC追漫台 | `ccc` | 1.0.1 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera-configs/ccc.js |
 | カドコミ | `comic_walker` | 1.0.1 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/comic_walker.js |
 | 無限動漫 | `comicabc` | 1.0.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/comicabc.js |
@@ -65,7 +65,7 @@ CDN 有缓存，推送后可能延迟；刷新方法见 [docs/endpoint-measureme
 | 快看漫画 | `kuaikanmanhua` | 1.0.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/kuaikanmanhua.js |
 | 来漫画（分流） | `laimanhua_split` | 1.2.1 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/laimanhua_split_hosts_v1.2.1_configurable.js |
 | Lanraragi | `lanraragi` | 1.2.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera-configs/lanraragi.js |
-| 栗子漫画 | `lizimh` | 1.2.4 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/lizimh.js |
+| 栗子漫画 | `lizimh` | 1.2.5 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/lizimh.js |
 | 漫本 | `manben` | 1.0.1 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/manben.js |
 | 51漫画 | `manga51` | 1.2.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera_comic_source/manga51.js |
 | MangaDex | `manga_dex` | 1.2.0 | https://cdn.jsdelivr.net/gh/ZhiLin-Sam/venera-sources@main/sources/mirror/venera-configs/manga_dex.js |
